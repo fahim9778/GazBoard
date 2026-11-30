@@ -13,34 +13,37 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
+/* Bangla digits from Noto Sans Bengali: Hind Siliguri's ১ reads oddly */
+@font-face{font-family:'BnDigits';src:url(bn-digits.woff2) format('woff2');font-weight:100 900;unicode-range:U+09E6-09EF;font-display:swap}
+
 :root{--green:#006a4e;--red:#e0293d;--ink:#161514;--paper:#f6f3ec;--muted:#5d5a55;--card:#fff;--line:#e3ded3}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:'Hind Siliguri','Inter',system-ui,sans-serif;line-height:1.5}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'BnDigits','Hind Siliguri','Inter',system-ui,sans-serif;line-height:1.5}
 a{color:inherit}
 .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
 header.hero{background:radial-gradient(ellipse at 70% 10%,#0b8a67 0%,var(--green) 45%,#03392b 100%);color:#fff;position:relative;overflow:hidden}
 .hero .sun{position:absolute;right:-120px;top:-120px;width:520px;height:520px;border-radius:50%;background:var(--red);opacity:.92;filter:blur(.3px)}
 .hero .inner{position:relative;padding:72px 20px 84px;max-width:1180px;margin:0 auto}
-.kicker{font-family:Inter;font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:13px;opacity:.85}
+.kicker{font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:13px;opacity:.85}
 .hero h1{font-size:clamp(52px,9vw,104px);line-height:1.02;margin:14px 0 6px;font-weight:700}
-.hero h2{font-family:Inter;font-weight:800;font-size:clamp(22px,3.2vw,34px);margin:0 0 18px;opacity:.95}
+.hero h2{font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-weight:800;font-size:clamp(22px,3.2vw,34px);margin:0 0 18px;opacity:.95}
 .hero p{font-size:20px;max-width:640px;opacity:.95;margin:0 0 28px}
 .pill{display:inline-flex;gap:10px;align-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);padding:8px 14px;border-radius:999px;font-size:16px;margin-bottom:26px}
 .cta{display:flex;flex-wrap:wrap;gap:12px}
 .btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:600;border-radius:12px;padding:12px 18px;font-size:17px;transition:transform .15s ease,box-shadow .15s ease}
 .btn:hover{transform:translateY(-1px)}
-.btn small{font-family:Inter;font-weight:600;font-size:12px;opacity:.8}
+.btn small{font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-weight:600;font-size:12px;opacity:.8}
 .btn.light{background:#fff;color:var(--green)}
 .btn.ghost{border:1.5px solid rgba(255,255,255,.7);color:#fff}
 section{padding:56px 0}
 .how{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:22px}
 .step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
-.step b{display:block;font-family:Inter;font-weight:800;color:var(--red);font-size:28px}
+.step b{display:block;font-family:'BnDigits','Hind Siliguri',Inter,sans-serif;font-weight:700;line-height:1.1;color:var(--red);font-size:28px}
 .step h4{margin:6px 0 4px;font-size:20px}
 .step p{margin:0;color:var(--muted);font-size:16px}
 h2.sec{font-size:34px;margin:0}
-.sub{color:var(--muted);margin:4px 0 0;font-family:Inter;font-size:15px}
+.sub{color:var(--muted);margin:4px 0 0;font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-size:15px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:22px;margin-top:26px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 0 rgba(0,0,0,.02);transition:box-shadow .2s ease,transform .2s ease}
 .card:hover{box-shadow:0 14px 34px rgba(0,0,0,.10);transform:translateY(-2px)}
@@ -48,12 +51,12 @@ h2.sec{font-size:34px;margin:0}
 .pic img{width:100%;height:auto;display:block}
 .meta{padding:16px 16px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
 .day{display:flex;justify-content:space-between;font-size:15px;color:var(--green);font-weight:600}
-.day .n{font-family:Inter;color:var(--muted);font-weight:600;font-size:13px}
+.day .n{font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;color:var(--muted);font-weight:600;font-size:13px}
 .card h3{margin:0;font-size:24px;line-height:1.25}
-.en{margin:0 0 8px;color:var(--muted);font-family:Inter;font-size:14px}
+.en{margin:0 0 8px;color:var(--muted);font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-size:14px}
 .btn.go{background:var(--green);color:#fff;justify-content:center;margin-top:auto}
 .btn.go small{color:#fff}
-.dl{display:flex;gap:14px;justify-content:center;font-family:Inter;font-size:13px;margin-top:6px}
+.dl{display:flex;gap:14px;justify-content:center;font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-size:13px;margin-top:6px}
 .dl a{color:var(--muted)}
 .share{background:var(--ink);color:#fff;border-radius:24px;padding:36px;display:grid;grid-template-columns:1.4fr 1fr;gap:28px;align-items:center}
 .share h2{margin:0 0 8px;font-size:32px}
@@ -61,12 +64,12 @@ h2.sec{font-size:34px;margin:0}
 .tags{display:flex;gap:10px;flex-wrap:wrap}
 .tag{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);padding:8px 14px;border-radius:999px;font-weight:600;cursor:pointer;font-size:17px}
 .apps{display:flex;flex-direction:column;gap:10px}
-.apps a{background:#fff;color:var(--ink);text-decoration:none;border-radius:12px;padding:12px 16px;font-family:Inter;font-weight:600;display:flex;justify-content:space-between}
+.apps a{background:#fff;color:var(--ink);text-decoration:none;border-radius:12px;padding:12px 16px;font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-weight:600;display:flex;justify-content:space-between}
 .apps a span{color:var(--muted);font-weight:400}
 .card.locked .pic{position:relative;cursor:default}
 .soon{display:none}
 .card.locked .soon{display:flex;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(246,243,236,.35);font-size:24px;font-weight:600;color:var(--ink)}
-.card.locked .soon b{font-size:15px;font-family:Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
+.card.locked .soon b{font-size:15px;font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
 .wait{display:none;margin:auto 0 0;text-align:center;color:var(--muted);font-size:16px;border:1.5px dashed var(--line);border-radius:12px;padding:11px}
 .card.locked .btn.go,.card.locked .dl{display:none}
 .card.locked .wait{display:block}
@@ -85,8 +88,8 @@ h2.sec{font-size:34px;margin:0}
 .story summary{cursor:pointer;font-weight:600;color:var(--green)}
 .story details p{margin:8px 0 0;line-height:1.55}
 .story .src{font-size:12.5px;color:#6b5a45}
-footer{padding:34px 0 50px;color:var(--muted);font-family:Inter;font-size:14px;text-align:center}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-family:Inter;font-size:14px;opacity:0;transition:opacity .2s}
+footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-size:14px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-family:Inter,'BnDigits','Hind Siliguri',sans-serif;font-size:14px;opacity:0;transition:opacity .2s}
 .toast.show{opacity:1}
 @media (max-width:820px){.how{grid-template-columns:1fr 1fr}.share{grid-template-columns:1fr;padding:26px}.hero .sun{width:320px;height:320px;right:-110px;top:-90px}}
 @media (max-width:480px){.how{grid-template-columns:1fr}.hero .inner{padding:52px 16px 60px}.wrap{padding:0 16px}}
