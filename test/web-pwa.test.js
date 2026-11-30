@@ -1362,6 +1362,59 @@ async function runTests() {
     check('desktop-only sharing checks failed', false, e.message);
   }
 
+  /* ---------------- Colouring pages beside the app (pages/<name>) ---------------- */
+  try {
+    const pagesDir = path.join(ROOT, 'pages');
+    const names = fs.existsSync(pagesDir) ? fs.readdirSync(pagesDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
+    const pkgFiles = (PKG.build && PKG.build.files) || [];
+    check('pages beside the app stay out of the desktop and Android apps (only src/ is packed)',
+      !pkgFiles.some((f) => /^pages/.test(f)) && names.every((n) => !fs.existsSync(path.join(SRC, n))),
+      `build.files: ${JSON.stringify(pkgFiles.filter((f) => /pages/.test(f)))}; in src: ${names.filter((n) => fs.existsSync(path.join(SRC, n))).join(', ') || 'none'}`);
+    const app = fs.readFileSync(path.join(SRC, 'js/app.js'), 'utf8');
+    const m = /if \(!(\/\^\[a-z0-9-\]\+\\\/\[a-z0-9-\]\+\\\.gazboard\$\/)\.test\(want\)\) return false;/.exec(app);
+    const allowed = m ? eval(m[1]) : null;
+    const samples = { good: 'rong-e-bijoy/01-the-river-crossing.gazboard',
+      bad: ['https://evil.example/x.gazboard', '//evil.example/a/b.gazboard', '../secret/x.gazboard', 'a/b/c.gazboard', 'rong-e-bijoy/x.json', 'A/B.gazboard', 'a/b.gazboard?x=1'] };
+    check('a "Colour it now" link can only open a board that ships with the web app',
+      !!allowed && allowed.test(samples.good) && samples.bad.every((b) => !allowed.test(b)),
+      allowed ? `let through: ${samples.bad.filter((b) => allowed.test(b)).join(', ') || 'nothing bad'}; good one ${allowed.test(samples.good) ? 'opens' : 'REFUSED'}` : 'the guard in openFromLink was not found');
+    for (const n of names) {
+      const out = path.join(DIST, n);
+      const index = path.join(out, 'index.html');
+      check(`pages/${n} is on the web at /${n}/`, fs.existsSync(index), `looked for ${index}`);
+      if (!fs.existsSync(index)) continue;
+      const html = fs.readFileSync(index, 'utf8');
+      // data-href / data-src: what a page links to once its day has come (see the script on the page)
+      const refs = [...html.matchAll(/(?:href|src|data-href|data-src)="([^"#]+)"/g)].map((x) => x[1]).filter((u) => !/^(https?:|mailto:|\.\.\/$)/.test(u));
+      const opens = refs.filter((u) => u.startsWith('../?open=')).map((u) => decodeURIComponent(u.slice('../?open='.length)));
+      const local = refs.filter((u) => !u.startsWith('../'));
+      const missing = local.filter((u) => !fs.existsSync(path.join(out, u)));
+      const badOpen = opens.filter((o) => !(allowed && allowed.test(o)) || !fs.existsSync(path.join(DIST, o)));
+      check(`every download and picture on /${n}/ is there`, local.length > 0 && missing.length === 0, `${local.length} links; missing: ${missing.join(', ') || 'none'}`);
+      check(`every "Colour it now" on /${n}/ opens a board that is there`, opens.length > 0 && badOpen.length === 0, `${opens.length} buttons; broken: ${badOpen.join(', ') || 'none'}`);
+      // a page waiting for its day: the card carries no working link and no clear picture until the script opens it
+      const cards = [...html.matchAll(/<article class="card locked" data-day="(\d+)">([\s\S]*?)<\/article>/g)];
+      const leaky = cards.filter((c) => / href="/.test(c[2]) || !/<img src="thumbs\/blur-/.test(c[2])).map((c) => c[1]);
+      const days = cards.map((c) => +c[1]);
+      check(`on /${n}/ each page opens on its own day, 10 to 16 December, and gives nothing away before`,
+        cards.length === 7 && days.join() === '10,11,12,13,14,15,16' && leaky.length === 0 && /Date\.UTC\(2026, 11, day, 0, 0\) - 6 \* 3600 \* 1000/.test(html),
+        `${cards.length} cards, days ${days.join(',')}; cards with a live link or a clear picture before their day: ${leaky.join(',') || 'none'}`);
+      const boards = fs.readdirSync(out).filter((f) => f.endsWith('.gazboard'));
+      const wrong = [];
+      for (const f of boards) {
+        try {
+          const d = JSON.parse(fs.readFileSync(path.join(out, f), 'utf8'));
+          const img = (d.objects || []).find((o) => o.type === 'image');
+          const pg = (d.pages || [])[0];
+          if (!img || !img.locked || !/^data:image\//.test(img.src || '') || !pg || Math.round(img.w) !== Math.round(pg.w) || Math.round(img.h) !== Math.round(pg.h)) wrong.push(f);
+        } catch (e) { wrong.push(f + ' (' + e.message + ')'); }
+      }
+      check(`each board on /${n}/ is one locked page that fills its sheet`, boards.length > 0 && wrong.length === 0, `${boards.length} boards; wrong: ${wrong.join(', ') || 'none'}`);
+    }
+  } catch (e) {
+    check('colouring pages checks failed', false, e.message);
+  }
+
   /* ---------------- Results Summary ---------------- */
   console.log(`\n========================================`);
   console.log(`  Web/PWA Test Suite: ${pass} passed, ${fail} failed`);

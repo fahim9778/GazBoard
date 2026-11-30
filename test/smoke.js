@@ -22075,6 +22075,105 @@ module.exports.run = async (win, app) => {
     await js(`window.app.newBoard(true);`);
   }
 
+  /* ---- colouring pages: colour under the lines ---- */
+  {
+    const la = await js(`
+      const a = window.app, sf = a.surface, st = a.store, it = a.interaction, r = {};
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      a.newBoard(true); st.clear(); a.setTool('select'); a.setSelection([]);
+      sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1;
+      // a line drawing: white paper, one thick black line down the middle (picture x 80-120)
+      const c = document.createElement('canvas'); c.width = 200; c.height = 200;
+      const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 200, 200); g.fillStyle = '#000000'; g.fillRect(80, 0, 40, 200);
+      st.add({ id: 'la-pic', type: 'image', x: 50, y: 50, w: 200, h: 200, rotation: 0, src: c.toDataURL('image/png'), name: 'page', locked: true }, 'x');
+      // colour laid right across the line
+      st.add({ id: 'la-red', type: 'stroke', tool: 'pen', color: '#c50f1f', width: 60, effect: 'none', rotation: 0,
+        points: [{ x: 60, y: 150, p: .5 }, { x: 240, y: 150, p: .5 }], bbox: { x: 30, y: 120, w: 240, h: 60 } }, 'x');
+      sf.invalidate(); sf.draw(); await wait(250); sf._ink = null; sf.invalidate(); sf.draw();
+      const d = sf.dpr || 1;
+      const px = (x, y) => [...sf.ctx.getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data].slice(0, 3);
+      const dark = (p) => p && p[0] < 90 && p[1] < 90 && p[2] < 90;
+      const red = (p) => p && p[0] > 150 && p[1] < 90 && p[2] < 90;
+      r.offLine = px(150, 150); r.offSide = px(80, 150);
+      // switched on from the right-click menu of the locked picture
+      const rect = sf.canvas.getBoundingClientRect();
+      sf.canvas.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 150, clientY: rect.top + 90 }));
+      await wait(60);
+      const items = [...document.querySelectorAll('.menu button, .menu .menu-item, .menu [role=menuitem]')];
+      const btn = items.find((b) => /Colour under the lines/.test(b.textContent));
+      r.menuShown = !!btn; r.selected = a.selected.map((o) => o.id);
+      if (btn) btn.click(); else a.command('image.lineArt');
+      r.flag = st.get('la-pic').lineArt === true;
+      sf.draw(); await wait(60); sf.draw();
+      r.onLine = px(150, 150); r.onSide = px(80, 150); r.onPaper = px(100, 70);
+      // the same frame drawn again and again does not grow darker at the soft edge of the line
+      const edge = () => px(129.5, 150).concat(px(170.5, 150));
+      const e1 = edge(); for (let k = 0; k < 5; k++) { sf.invalidate(); sf.draw(); } const e2 = edge();
+      r.edgeSteady = JSON.stringify(e1) === JSON.stringify(e2); r.e1 = e1; r.e2 = e2;
+      // only a band repainted (as under the eraser), over and over: the line stays as it was
+      for (let k = 0; k < 8; k++) { sf.invalidateBand({ x: 120, y: 120, w: 60, h: 60 }); sf.draw(); }
+      const e3 = edge(); r.bandSteady = JSON.stringify(e1) === JSON.stringify(e3); r.e3 = e3; r.bandLine = px(150, 150);
+      // while the pen is writing (the frozen copy is blitted and the wet line drawn on top) the line stays on top
+      a.setTool('pen'); a.settings.penColor = '#0f6cbd'; a.settings.penWidth = 30;
+      const raw = (x, y, b) => ({ pointerId: 61, pointerType: 'pen', button: 0, buttons: b, pressure: b ? .5 : 0, clientX: rect.left + x, clientY: rect.top + y, shiftKey: false, altKey: false, width: 1, height: 1, tiltX: 0, tiltY: 0, getPredictedEvents: () => [] });
+      it.action = null; it.pointers.clear();
+      const builds0 = sf.lineLayerBuilds || 0;
+      it.onDown(raw(60, 220, 1)); sf.draw();
+      for (let k = 1; k <= 18; k++) { it.onMove(raw(60 + k * 10, 220, 1)); sf.draw(); }
+      r.wet = !!sf.wet; r.wetLine = px(150, 220); r.wetSide = px(90, 220);
+      const e4 = edge(); r.wetEdgeSteady = JSON.stringify(e1) === JSON.stringify(e4); r.e4 = e4;
+      it.onUp(raw(240, 220, 0)); sf.draw(); it.action = null; it.pointers.clear(); a.setTool('select');
+      r.afterLift = px(150, 220);
+      r.layerBuilds = (sf.lineLayerBuilds || 0) - builds0;   // colouring never lays the page out again
+      // a printout / PNG, the board's picture and the replay show the lines over the colour too
+      const box = { x: 40, y: 40, w: 220, h: 220 };
+      const cv = sf.renderTo(box, 1);
+      const cg = cv.getContext('2d'); r.export = [...cg.getImageData(110, 110, 1, 1).data].slice(0, 3);
+      const { boardPicture } = await import('app://board/js/ui/thumb.js');
+      const count = (url) => new Promise((res) => { const im = new Image(); im.onload = () => {
+        const k = document.createElement('canvas'); k.width = im.width; k.height = im.height; const kg = k.getContext('2d'); kg.drawImage(im, 0, 0);
+        const dd = kg.getImageData(0, 0, im.width, im.height).data; let n = 0; for (let i = 0; i < dd.length; i += 4) if (dd[i] < 90 && dd[i + 1] < 90 && dd[i + 2] < 90) n++; res(n); };
+        im.onerror = () => res(-1); im.src = url; });
+      const objsOn = st.objects.filter((o) => o.id === 'la-pic' || o.id === 'la-red');
+      r.thumbOn = await count(boardPicture(objsOn, st.doc.background));
+      r.thumbOff = await count(boardPicture(objsOn.map((o) => ({ ...o, lineArt: undefined })), st.doc.background));
+      const { exportSvg, buildSvg } = await import('app://board/js/export.js');
+      try { const svg = buildSvg(a, box); r.svg = /mix-blend-mode:\\s*multiply/.test(typeof svg === 'string' ? svg : (svg && svg.svg) || ''); } catch (e) { r.svg = 'err ' + e.message; }
+      const RP = await import('app://board/js/replay.js');
+      const plan = RP.replayPlan(objsOn);
+      const rr = new RP.ReplayRenderer(plan, st.doc, box, 220, 220);
+      const rc = document.createElement('canvas'); rc.width = 220; rc.height = 220; const rg = rc.getContext('2d');
+      rr.present(rg, plan.total); await wait(100); rr.present(rg, plan.total);
+      r.replay = [...rg.getImageData(110, 110, 1, 1).data].slice(0, 3);
+      // switched off again, and undo brings it back
+      a.setSelection(['la-pic']); a.command('image.lineArt');
+      r.offAgain = !st.get('la-pic').lineArt; sf.draw(); r.offAgainLine = px(150, 150);
+      st.undo(); r.undoOn = st.get('la-pic').lineArt === true;
+      a.hideMenus?.(); a.setSelection([]); st.clear(); a.newBoard(true);
+      r.ok = { dark: dark(r.onLine), red: red(r.onSide) };
+      return r;
+    `);
+    const dark = (p) => Array.isArray(p) && p[0] < 90 && p[1] < 90 && p[2] < 90;
+    const red = (p) => Array.isArray(p) && p[0] > 150 && p[1] < 90 && p[2] < 90;
+    check('a picture without "colour under the lines" is coloured over, exactly as before',
+      red(la.offLine) && red(la.offSide), `on the line ${JSON.stringify(la.offLine)}, beside it ${JSON.stringify(la.offSide)} (wanted red both)`);
+    check('the right-click menu of a locked picture offers "Colour under the lines", and it switches the picture over',
+      la.menuShown && la.flag && la.selected.includes('la-pic'), `menu item shown ${la.menuShown}, selected ${JSON.stringify(la.selected)}, flag set ${la.flag}`);
+    check('with it on, the black line shows through the colour while the colour stays on the white',
+      dark(la.onLine) && red(la.onSide) && la.onPaper[0] > 230 && la.onPaper[1] > 230,
+      `on the line ${JSON.stringify(la.onLine)} (wanted dark), beside it ${JSON.stringify(la.onSide)} (wanted red), bare paper ${JSON.stringify(la.onPaper)} (wanted white)`);
+    check('repainting the whole screen or only a band again and again never darkens the lines a little more each time',
+      la.edgeSteady && la.bandSteady && dark(la.bandLine), `edge pixels ${JSON.stringify(la.e1)} -> full repaints ${JSON.stringify(la.e2)}, band repaints ${JSON.stringify(la.e3)}; line ${JSON.stringify(la.bandLine)}`);
+    check('while the pen is still writing, the line already shows over the new colour, and stays after the pen lifts',
+      la.wet && dark(la.wetLine) && la.wetSide[2] > 120 && la.wetEdgeSteady && dark(la.afterLift) && la.layerBuilds === 0,
+      `writing: ${la.wet}, on the line ${JSON.stringify(la.wetLine)} (wanted dark), beside it ${JSON.stringify(la.wetSide)} (wanted blue), edge ${JSON.stringify(la.e4)} vs ${JSON.stringify(la.e1)}; after the lift ${JSON.stringify(la.afterLift)}; page layer rebuilt ${la.layerBuilds} times while colouring (wanted 0)`);
+    check('a PNG or PDF, the board\'s picture, the SVG and the replay all show the lines over the colour',
+      dark(la.export) && la.thumbOn > la.thumbOff + 5 && la.svg === true && dark(la.replay),
+      `export ${JSON.stringify(la.export)}, picture dark pixels ${la.thumbOn} vs ${la.thumbOff} without, svg blend ${la.svg}, replay ${JSON.stringify(la.replay)}`);
+    check('"Colour under the lines" switches off again, and undo puts it back',
+      la.offAgain && red(la.offAgainLine) && la.undoOn, `off ${la.offAgain}, line then ${JSON.stringify(la.offAgainLine)} (wanted red), undo ${la.undoOn}`);
+  }
+
   /* ---- errors ---- */
   const errs = await js(`return window.__errors || [];`);
   check('no uncaught renderer errors', errs.length === 0, errs.slice(0, 3).join(' | '));

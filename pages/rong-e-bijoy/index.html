@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>রঙে বিজয় · Colours of Victory — GazBoard</title>
+<meta name="description" content="৭ দিন, ৭টি গল্প। একাত্তরের মানুষের গল্প রং করুন GazBoard-এ — বিনামূল্যে। Seven colouring pages for Bangladesh's Victory Day.">
+<meta property="og:title" content="রঙে বিজয় · Colours of Victory">
+<meta property="og:description" content="৭ দিন · ৭টি গল্প · ১০–১৬ ডিসেম্বর। Colour the stories of 1971 and July 2024, free in GazBoard.">
+<meta property="og:image" content="https://gazboard.fahim9778.workers.dev/rong-e-bijoy/cover.jpg">
+<meta property="og:url" content="https://gazboard.fahim9778.workers.dev/rong-e-bijoy/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--green:#006a4e;--red:#e0293d;--ink:#161514;--paper:#f6f3ec;--muted:#5d5a55;--card:#fff;--line:#e3ded3}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Hind Siliguri','Inter',system-ui,sans-serif;line-height:1.5}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.hero{background:radial-gradient(ellipse at 70% 10%,#0b8a67 0%,var(--green) 45%,#03392b 100%);color:#fff;position:relative;overflow:hidden}
+.hero .sun{position:absolute;right:-120px;top:-120px;width:520px;height:520px;border-radius:50%;background:var(--red);opacity:.92;filter:blur(.3px)}
+.hero .inner{position:relative;padding:72px 20px 84px;max-width:1180px;margin:0 auto}
+.kicker{font-family:Inter;font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:13px;opacity:.85}
+.hero h1{font-size:clamp(52px,9vw,104px);line-height:1.02;margin:14px 0 6px;font-weight:700}
+.hero h2{font-family:Inter;font-weight:800;font-size:clamp(22px,3.2vw,34px);margin:0 0 18px;opacity:.95}
+.hero p{font-size:20px;max-width:640px;opacity:.95;margin:0 0 28px}
+.pill{display:inline-flex;gap:10px;align-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);padding:8px 14px;border-radius:999px;font-size:16px;margin-bottom:26px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:600;border-radius:12px;padding:12px 18px;font-size:17px;transition:transform .15s ease,box-shadow .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn small{font-family:Inter;font-weight:600;font-size:12px;opacity:.8}
+.btn.light{background:#fff;color:var(--green)}
+.btn.ghost{border:1.5px solid rgba(255,255,255,.7);color:#fff}
+section{padding:56px 0}
+.how{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:22px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.step b{display:block;font-family:Inter;font-weight:800;color:var(--red);font-size:28px}
+.step h4{margin:6px 0 4px;font-size:20px}
+.step p{margin:0;color:var(--muted);font-size:16px}
+h2.sec{font-size:34px;margin:0}
+.sub{color:var(--muted);margin:4px 0 0;font-family:Inter;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:22px;margin-top:26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 0 rgba(0,0,0,.02);transition:box-shadow .2s ease,transform .2s ease}
+.card:hover{box-shadow:0 14px 34px rgba(0,0,0,.10);transform:translateY(-2px)}
+.pic{display:block;background:#fff;border-bottom:1px solid var(--line)}
+.pic img{width:100%;height:auto;display:block}
+.meta{padding:16px 16px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
+.day{display:flex;justify-content:space-between;font-size:15px;color:var(--green);font-weight:600}
+.day .n{font-family:Inter;color:var(--muted);font-weight:600;font-size:13px}
+.card h3{margin:0;font-size:24px;line-height:1.25}
+.en{margin:0 0 8px;color:var(--muted);font-family:Inter;font-size:14px}
+.btn.go{background:var(--green);color:#fff;justify-content:center;margin-top:auto}
+.btn.go small{color:#fff}
+.dl{display:flex;gap:14px;justify-content:center;font-family:Inter;font-size:13px;margin-top:6px}
+.dl a{color:var(--muted)}
+.share{background:var(--ink);color:#fff;border-radius:24px;padding:36px;display:grid;grid-template-columns:1.4fr 1fr;gap:28px;align-items:center}
+.share h2{margin:0 0 8px;font-size:32px}
+.share p{margin:0 0 14px;opacity:.85;font-size:18px}
+.tags{display:flex;gap:10px;flex-wrap:wrap}
+.tag{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);padding:8px 14px;border-radius:999px;font-weight:600;cursor:pointer;font-size:17px}
+.apps{display:flex;flex-direction:column;gap:10px}
+.apps a{background:#fff;color:var(--ink);text-decoration:none;border-radius:12px;padding:12px 16px;font-family:Inter;font-weight:600;display:flex;justify-content:space-between}
+.apps a span{color:var(--muted);font-weight:400}
+.card.locked .pic{position:relative;cursor:default}
+.soon{display:none}
+.card.locked .soon{display:flex;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(246,243,236,.35);font-size:24px;font-weight:600;color:var(--ink)}
+.card.locked .soon b{font-size:15px;font-family:Inter;letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
+.wait{display:none;margin:auto 0 0;text-align:center;color:var(--muted);font-size:16px;border:1.5px dashed var(--line);border-radius:12px;padding:11px}
+.card.locked .btn.go,.card.locked .dl{display:none}
+.card.locked .wait{display:block}
+.card.locked h3,.card.locked .en{opacity:.55}
+.locked-btn .on{display:none}.locked-btn.open .on{display:inline}.locked-btn.open .off{display:none}
+.locked-btn:not(.open){opacity:.75;cursor:default}
+.today{outline:3px solid var(--red);outline-offset:-3px}
+.story{display:none;margin:4px 0 12px;background:#f3e7cf;border-radius:14px;padding:14px 14px 10px;color:#2b2118}
+.card.open .story{display:block}
+.story blockquote{margin:0;font-size:18px;line-height:1.45;font-weight:600}
+.story .who{margin:8px 0 0;font-size:14px}
+.story .who span{color:#6b5a45}
+.orig{display:block;margin-top:10px;text-decoration:none;color:#6b5a45;font-size:13px;text-align:center}
+.orig img{width:100%;display:block;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12);margin-bottom:6px}
+.story details{margin-top:8px;font-size:15px}
+.story summary{cursor:pointer;font-weight:600;color:var(--green)}
+.story details p{margin:8px 0 0;line-height:1.55}
+.story .src{font-size:12.5px;color:#6b5a45}
+footer{padding:34px 0 50px;color:var(--muted);font-family:Inter;font-size:14px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-family:Inter;font-size:14px;opacity:0;transition:opacity .2s}
+.toast.show{opacity:1}
+@media (max-width:820px){.how{grid-template-columns:1fr 1fr}.share{grid-template-columns:1fr;padding:26px}.hero .sun{width:320px;height:320px;right:-110px;top:-90px}}
+@media (max-width:480px){.how{grid-template-columns:1fr}.hero .inner{padding:52px 16px 60px}.wrap{padding:0 16px}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="sun" aria-hidden="true"></div>
+  <div class="inner">
+    <div class="kicker">GazBoard · Victory Day 2026</div>
+    <h1>রঙে বিজয়</h1>
+    <h2>Colours of Victory</h2>
+    <div class="pill">৭ দিন · ৭টি গল্প · ১০–১৬ ডিসেম্বর</div>
+    <p>একাত্তরের নৌকার মাঝি, যে মা ভাত তুলে দিয়েছিলেন, রেডিওর পাশে জেগে থাকা পরিবার, আর জুলাইয়ের মানুষ — সাধারণ মানুষের অসাধারণ গল্পগুলো রং করুন নিজের হাতে, বিনামূল্যে।</p>
+    <div class="cta">
+      <a class="btn light" href="#pages">পাতাগুলো দেখুন <small>See the pages</small></a>
+      <a class="btn ghost locked-btn" data-day="16" data-href="rong-e-bijoy-all-7-pages.pdf" download><span class="on">৭টি পাতা, এক PDF-এ <small>Print all</small></span><span class="off">সব পাতা একসাথে · ১৬ ডিসেম্বর</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="wrap">
+    <h2 class="sec">কীভাবে</h2>
+    <p class="sub">How it works</p>
+    <div class="how">
+      <div class="step"><b>১</b><h4>পাতা বেছে নিন</h4><p>“এখনই রং করুন” চাপুন — ব্রাউজারেই খুলে যাবে, কিছু ইনস্টল করতে হবে না।</p></div>
+      <div class="step"><b>২</b><h4>রং করুন</h4><p>বড় জায়গায় হাইলাইটার, খুঁটিনাটিতে পেন। দাগগুলো নড়বে না।</p></div>
+      <div class="step"><b>৩</b><h4>নাম লিখুন</h4><p>নিচের “রং করেছেন” ঘরে আপনার নাম — পাতাটা এখন আপনার।</p></div>
+      <div class="step"><b>৪</b><h4>শেয়ার করুন</h4><p>ছবি হিসেবে এক্সপোর্ট করুন, অথবা Replay দিয়ে রং করার ভিডিও বানিয়ে পোস্ট করুন।</p></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="pages">
+    <h2 class="sec">সাতটি গল্প</h2>
+    <p class="sub">Seven stories, one for each day from 10 to 16 December</p>
+    <div class="grid">
+    <article class="card locked" data-day="10">
+      <a class="pic" data-href="../?open=rong-e-bijoy/01-the-river-crossing.gazboard" aria-label="The river crossing · 1971">
+        <img src="thumbs/blur-1.jpg" data-src="thumbs/1.jpg" alt="The river crossing · 1971" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১০ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১০ ডিসেম্বর</span><span class="n">1 / 7</span></div>
+        <h3>নদী পারাপার</h3>
+        <p class="en">The river crossing · 1971</p>
+        <div class="story">
+          <blockquote>“দেশ স্বাধীন করেই তোমার ছেলে তোমার বুকে ফিরবে। তুমি শুধু দোয়া করবে।”</blockquote>
+          <p class="who">মুক্তিযোদ্ধা জয়নাল আবেদীন, মা সবর বানুকে<br><span>হাতিবান্ধা, ত্রিপুরা · ১১ নভেম্বর ১৯৭১</span></p>
+          <a class="orig" data-href="letters/letter-1.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-1.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>মাকে বিদায় জানিয়ে এক দিন এক রাত গাদাগাদি করে নৌকায়, তারপর আরও এক রাত হেঁটে সীমান্তের ওপারে পৌঁছেছিলেন জয়নাল। তখনও তাঁদের হাতে অস্ত্র আসেনি। তবু চিঠিতে কোনো ভয় নেই, আছে শুধু ফিরে আসার প্রতিজ্ঞা।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৯৬</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/01-the-river-crossing.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="01-the-river-crossing.png" download>PNG</a><a data-href="01-the-river-crossing.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১০ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    <article class="card locked" data-day="11">
+      <a class="pic" data-href="../?open=rong-e-bijoy/02-the-village-that-hid-them.gazboard" aria-label="The village that hid them · 1971">
+        <img src="thumbs/blur-2.jpg" data-src="thumbs/2.jpg" alt="The village that hid them · 1971" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১১ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১১ ডিসেম্বর</span><span class="n">2 / 7</span></div>
+        <h3>যে গ্রাম আগলে রেখেছিল</h3>
+        <p class="en">The village that hid them · 1971</p>
+        <div class="story">
+          <blockquote>“বাড়িওয়ালা পুঁটি ভাজি, শোল মাছের ঝোল আর কলাইয়ের ডাল দিয়ে আমাদের খাইয়েছিলেন।”</blockquote>
+          <p class="who">মুক্তিযোদ্ধা মো. আবদুর রহিম, মাকে<br><span>বহরমপুর হাসপাতাল · ২ আগস্ট ১৯৭১</span></p>
+          
+          <details><summary>গল্পটা পড়ুন</summary><p>২২ জুলাই রাতে কুষ্টিয়ার গোয়ালগাঁয় তোফায়েলউদ্দিনের বাড়িতে আশ্রয় পান ২৫ জন মুক্তিযোদ্ধা। সেই রাতেই হামলা হয়। আশ্রয়দাতা পরিবারের সবাই প্রাণ হারান; বেঁচে যায় শুধু চার মাসের শিশু মুক্তি। যাঁরা ঘর খুলে দিয়েছিলেন, এই পাতা তাঁদের জন্য।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৫৪–৫৬</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/02-the-village-that-hid-them.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="02-the-village-that-hid-them.png" download>PNG</a><a data-href="02-the-village-that-hid-them.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১১ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    <article class="card locked" data-day="12">
+      <a class="pic" data-href="../?open=rong-e-bijoy/03-listening-to-the-radio.gazboard" aria-label="Listening to the radio · 1971">
+        <img src="thumbs/blur-3.jpg" data-src="thumbs/3.jpg" alt="Listening to the radio · 1971" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১২ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১২ ডিসেম্বর</span><span class="n">3 / 7</span></div>
+        <h3>রেডিওর পাশে</h3>
+        <p class="en">Listening to the radio · 1971</p>
+        <div class="story">
+          <blockquote>“শীতে কষ্ট পাচ্ছি, একটা সোয়েটার যেকোনো দামেরই হোক (একটু ভালো) নীল অথবা সবুজ রঙের পাঠিয়ে দিবেন”</blockquote>
+          <p class="who">শহীদ মুক্তিযোদ্ধা ফেরদৌস দৌলা বাবলু, বাবাকে<br><span>১৫ অক্টোবর ১৯৭১</span></p>
+          <a class="orig" data-href="letters/letter-3.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-3.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>অবরুদ্ধ শহরের খবর — আগুন, কারফিউ, হাসপাতালে জায়গা নেই — চিঠিতে বাড়িতে জানাতেন বাবলু। সে দিনগুলোতে ঘরে ঘরে মানুষ অপেক্ষা করত এমন চিঠির, রেডিওর খবরের। ২৬ নভেম্বর ১৯৭১ তিনি শহীদ হন; নীল বা সবুজ সোয়েটারটা আর পরা হয়নি।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৭৯–৮০</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/03-listening-to-the-radio.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="03-listening-to-the-radio.png" download>PNG</a><a data-href="03-listening-to-the-radio.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১২ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    <article class="card locked" data-day="13">
+      <a class="pic" data-href="../?open=rong-e-bijoy/04-the-field-hospital.gazboard" aria-label="The field hospital · 1971">
+        <img src="thumbs/blur-4.jpg" data-src="thumbs/4.jpg" alt="The field hospital · 1971" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১৩ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১৩ ডিসেম্বর</span><span class="n">4 / 7</span></div>
+        <h3>অস্থায়ী হাসপাতাল</h3>
+        <p class="en">The field hospital · 1971</p>
+        <div class="story">
+          <blockquote>“আজ হাসপাতালে শুয়ে তোমার স্নেহমাখা মুখখানি বারবার মনে পড়ছে।”</blockquote>
+          <p class="who">এক মুক্তিযোদ্ধা, মাকে<br><span>বাংলাদেশ · ৩ ডিসেম্বর ১৯৭১</span></p>
+          
+          <details><summary>গল্পটা পড়ুন</summary><p>চিঠির শেষে নাম নেই, আছে শুধু ‘তোমার ছেলে’। গুলিবিদ্ধ হয়ে হাসপাতালে শুয়ে তিনি লিখেছিলেন, সেরে উঠে আবার যুদ্ধে ফিরতে চান। যাঁরা আহতদের বাঁচিয়ে রেখেছিলেন — নার্স, চিকিৎসক, স্বেচ্ছাসেবী — এই পাতা তাঁদেরও।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ১০৬</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/04-the-field-hospital.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="04-the-field-hospital.png" download>PNG</a><a data-href="04-the-field-hospital.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১৩ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    <article class="card locked" data-day="14">
+      <a class="pic" data-href="../?open=rong-e-bijoy/05-the-teacher.gazboard" aria-label="The teacher · Martyred Intellectuals Day">
+        <img src="thumbs/blur-5.jpg" data-src="thumbs/5.jpg" alt="The teacher · Martyred Intellectuals Day" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১৪ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১৪ ডিসেম্বর</span><span class="n">5 / 7</span></div>
+        <h3>শিক্ষক</h3>
+        <p class="en">The teacher · Martyred Intellectuals Day</p>
+        <div class="story">
+          <blockquote>“আপনার দুই মেয়েকে পুরুষের মতো শিক্ষায় শিক্ষিত করে তুলবেন।”</blockquote>
+          <p class="who">শহীদ মুক্তিযোদ্ধা মো. সিরাজুল ইসলাম, বাবাকে<br><span>টেকেরহাট · ৩০ জুলাই ১৯৭১</span></p>
+          
+          <details><summary>গল্পটা পড়ুন</summary><p>যুদ্ধের মাঝখানে বসেও সিরাজুলের ভাবনা ছিল বোনদের পড়াশোনা নিয়ে। নয় দিন পর, ৮ আগস্ট, জামালগঞ্জের সাচনায় সম্মুখযুদ্ধে তিনি শহীদ হন। ১৪ ডিসেম্বর, শহীদ বুদ্ধিজীবী দিবসে, এই পাতা শিক্ষার আলো জ্বালিয়ে রাখা মানুষদের জন্য।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৫০</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/05-the-teacher.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="05-the-teacher.png" download>PNG</a><a data-href="05-the-teacher.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১৪ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    <article class="card locked" data-day="15">
+      <a class="pic" data-href="../?open=rong-e-bijoy/06-victory-morning.gazboard" aria-label="Victory morning · 16 December 1971">
+        <img src="thumbs/blur-6.jpg" data-src="thumbs/6.jpg" alt="Victory morning · 16 December 1971" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১৫ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১৫ ডিসেম্বর</span><span class="n">6 / 7</span></div>
+        <h3>বিজয়ের সকাল</h3>
+        <p class="en">Victory morning · 16 December 1971</p>
+        <div class="story">
+          <blockquote>“বিজয়ের পর যে উৎসব হবে, সেই উৎসবে আপনাকেই তো আমাদের গলায় মালা পরিয়ে দিতে হবে।”</blockquote>
+          <p class="who">শহীদ মুক্তিযোদ্ধা মুন্সী আবু হাসমত রশিদ (আজু), মা তাহমিনা বেগমকে<br><span>২৫ আগস্ট ১৯৭১</span></p>
+          <a class="orig" data-href="letters/letter-6.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-6.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>মা আজুকে বাড়ি ফিরতে লিখেছিলেন। আজু লিখলেন, এখন নয় — বিজয়ের উৎসবে মা নিজের হাতে মালা পরাবেন। কয়েক দিনের মধ্যেই সাভারের কাছে শিমুলতলীতে তিনি শহীদ হন। বিজয় এসেছিল; মালাটা পরানো হয়নি। এই সকাল তাঁর।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৬৫</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/06-victory-morning.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="06-victory-morning.png" download>PNG</a><a data-href="06-victory-morning.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১৫ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    <article class="card locked" data-day="16">
+      <a class="pic" data-href="../?open=rong-e-bijoy/07-july-2024-the-same-spirit.gazboard" aria-label="July 2024 · The same spirit">
+        <img src="thumbs/blur-7.jpg" data-src="thumbs/7.jpg" alt="July 2024 · The same spirit" width="600" height="849">
+        <span class="soon"><b>আসছে</b>১৬ ডিসেম্বর</span>
+      </a>
+      <div class="meta">
+        <div class="day"><span>১৬ ডিসেম্বর</span><span class="n">7 / 7</span></div>
+        <h3>জুলাই ২০২৪: একই চেতনা</h3>
+        <p class="en">July 2024 · The same spirit</p>
+        <div class="story">
+          <blockquote>“দেশের এই সংকটময় মুহূর্তে আমি ঘরে বসে থাকতে পারি না।”</blockquote>
+          <p class="who">শহীদ আবদুল্লাহ হিল বাকী (সাজু), বীর প্রতীক, মা আমেনা বাকীকে<br><span>১৮ আগস্ট ১৯৭১</span></p>
+          <a class="orig" data-href="letters/letter-7.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-7.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>ঢাকার আরও ২০ জন যুবকের সঙ্গে সীমান্তের পথ ধরেছিলেন সাজু। মাকে কাঁদতে বারণ করে লিখেছিলেন, দেশ স্বাধীনের জন্য দোয়া করো। তিপ্পান্ন বছর পর, ২০২৪-এর জুলাইয়ে, আরেক প্রজন্মও ঘরে বসে থাকেনি।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ১৮</p></details>
+        </div>
+        <a class="btn go" data-href="../?open=rong-e-bijoy/07-july-2024-the-same-spirit.gazboard">এখনই রং করুন <small>Colour it now</small></a>
+        <div class="dl"><a data-href="07-july-2024-the-same-spirit.png" download>PNG</a><a data-href="07-july-2024-the-same-spirit.gazboard" download>GazBoard file</a></div>
+        <p class="wait">১৬ ডিসেম্বর খুলবে</p>
+      </div>
+    </article>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="share">
+      <div>
+        <h2>আপনার রং, আমাদের গল্প</h2>
+        <p>রং করা পাতা পোস্ট করুন এই হ্যাশট্যাগ দিয়ে। প্রতিদিন সেরা কয়েকটা আমরা শেয়ার করব — আপনার নামসহ।</p>
+        <div class="tags">
+          <span class="tag" data-copy="#রঙে_বিজয়">#রঙে_বিজয়</span>
+          <span class="tag" data-copy="#GazBoardPages">#GazBoardPages</span>
+        </div>
+      </div>
+      <div class="apps">
+        <a href="https://play.google.com/store/apps/details?id=com.gazboard.app">Android <span>Google Play →</span></a>
+        <a href="https://apps.microsoft.com/detail/9NXDZL9B284W">Windows <span>Microsoft Store →</span></a>
+        <a href="https://github.com/fahim9778/GazBoard/releases/latest">Mac · Linux · Windows <span>GitHub →</span></a>
+        <a href="../">In your browser <span>Open GazBoard →</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">GazBoard — free, offline whiteboard by theBoringCode · Pages may be shared freely for personal and classroom use.</footer>
+<div class="toast" id="toast">Copied</div>
+<script>
+/*
+ * One page a day, 10 to 16 December, each opening at midnight Bangladesh time (UTC+6). Until its
+ * day a page shows only a blurred preview. Add ?preview=all to the address to see them all early.
+ */
+(function () {
+  var all = /[?&]preview=all(&|$)/.test(location.search);
+  var now = Date.now();
+  var opens = function (day) { return Date.UTC(2026, 11, day, 0, 0) - 6 * 3600 * 1000; };
+  var todayDay = null;
+  document.querySelectorAll('[data-day]').forEach(function (el) {
+    var day = +el.getAttribute('data-day');
+    var open = all || now >= opens(day);
+    if (open && now >= opens(day) && now < opens(day + 1)) todayDay = day;
+    if (!open) return;
+    el.classList.remove('locked'); el.classList.add('open');
+    el.querySelectorAll('[data-href]').forEach(function (a) { a.setAttribute('href', a.getAttribute('data-href')); });
+    if (el.hasAttribute('data-href')) el.setAttribute('href', el.getAttribute('data-href'));
+    el.querySelectorAll('img[data-src]').forEach(function (im) { im.src = im.getAttribute('data-src'); im.loading = 'lazy'; });
+  });
+  if (todayDay) { var c = document.querySelector('.card[data-day="' + todayDay + '"]'); if (c) c.classList.add('today'); }
+})();
+document.querySelectorAll('.tag').forEach(function (t) {
+  t.addEventListener('click', function () {
+    var v = t.getAttribute('data-copy');
+    var done = function () { var el = document.getElementById('toast'); el.textContent = 'Copied ' + v; el.classList.add('show'); setTimeout(function () { el.classList.remove('show'); }, 1400); };
+    try { navigator.clipboard.writeText(v).then(done, done); } catch (e) { done(); }
+  });
+});
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // The canvas view: sizing, the draw loop, culling, overlays.
 
 import { Camera } from './camera.js';
-import { drawBackground, drawRuling, drawObject, drawSelection, drawMemberOutline, drawLockBadge, drawGroupHint, drawLockedOutline, FONT, setDarkBoard, isDarkBoard, faceOf, inkPaint, setPageColor, setPaintBand } from './render.js';
+import { drawLineArtOver, isLineArt, getImage, drawBackground, drawRuling, drawObject, drawSelection, drawMemberOutline, drawLockBadge, drawGroupHint, drawLockedOutline, FONT, setDarkBoard, isDarkBoard, faceOf, inkPaint, setPageColor, setPaintBand } from './render.js';
 import { worldBounds, boundsOf } from './store.js';
 import { pageRects, pageIndexForBox, pageIndexForBoxIn, stripBounds } from './pages.js';
 import { boxesIntersect, wrapText } from './util.js';
@@ -509,8 +509,12 @@ export class Surface {
       visible.push(o);
     }
 
+    // colouring pages: their lines over everything (see drawLineArtOver). The screen frame does this once
+    // itself, after the ink being written is on too; everything else drawn from here gets it here.
+    const lines = this._screenFrame ? null : visible.filter(isLineArt);
     if (!pages.length) {
       for (const o of visible) drawObject(ctx, o, onload, this.editing);
+      if (lines && lines.length) drawLineArtOver(ctx, lines, onload);
       if (clip) ctx.restore();
       return;
     }
@@ -538,7 +542,95 @@ export class Surface {
       for (const o of buckets[i]) drawObject(ctx, o, onload, this.editing);
       ctx.restore();
     }
+    if (lines && lines.length) drawLineArtOver(ctx, lines, onload, rects);
     if (clip) ctx.restore();
+  }
+
+  /**
+   * The colouring pages on this board (pictures marked lineArt), worked out once per change. The same
+   * list comes back for as long as the pages themselves are unchanged - colouring on them moves the
+   * board's revision with every stroke, and that alone must not make the screen lay them out again.
+   */
+  lineArt() {
+    const doc = this.store.doc, rev = this.store.rev;
+    const c = this._lineArtCache;
+    if (c && c.rev === rev && c.doc === doc) return c.list;
+    const list = [];
+    for (const id of doc.order) { const o = doc.objects[id]; if (isLineArt(o)) list.push(o); }
+    const sig = list.map((o) => [o.id, o.x, o.y, o.w, o.h, o.rotation || 0, o.flipX ? 1 : 0, o.flipY ? 1 : 0, o.crop ? JSON.stringify(o.crop) : '', (o.src || '').length, (o.src || '').slice(-32)].join(',')).join('|')
+      + '#' + JSON.stringify(doc.pages || []);
+    const same = c && c.doc === doc && c.sig === sig;
+    this._lineArtCache = { rev, doc, sig, list: same ? c.list : list };
+    return this._lineArtCache.list;
+  }
+
+  /**
+   * Lay the colouring pages' lines over the frame just painted on screen - after the ink being
+   * written, so even a line in progress goes under them. `band`: only that part of the screen was
+   * repainted this frame, and only that part may be laid over again (twice over would darken the
+   * soft edges of the lines a little more with every eraser move).
+   *
+   * The pages are big pictures, and scaling one down to the screen every frame is real work - several
+   * milliseconds on a good PC, on every frame of the pen. So they are scaled once into a screen-sized
+   * layer (white wherever there is no page), kept until the view or the pages change, and each frame
+   * only lays that layer over with multiply, pixel for pixel - white leaves the colour as it is, black
+   * stays black. Same picture, a fraction of the cost.
+   */
+  _lineArtOverScreen(ctx, band) {
+    const list = this.lineArt();
+    if (!list.length) { this._lineLayer = null; return; }
+    const cam = this.cam, d = this.dpr || 1;
+    const view = cam.viewport(this.width, this.height);
+    const shown = list.filter((o) => boxesIntersect(view, worldBounds(o)));
+    if (!shown.length) return;
+    const bw = Math.max(1, Math.round(this.width * d)), bh = Math.max(1, Math.round(this.height * d));
+    let L = this._lineLayer;
+    if (!L || L.list !== list || L.x !== cam.x || L.y !== cam.y || L.z !== cam.z || L.w !== bw || L.h !== bh || L.d !== d || L.stale) {
+      const c = this._ownCanvas('_lineCanvas');
+      const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.setTransform(d * cam.z, 0, 0, d * cam.z, d * cam.x, d * cam.y);
+      const rects = pageRects(this.store.doc.pages);
+      // drawn plainly onto white: a page laid on white is the page
+      const lost = () => { if (this._lineLayer) this._lineLayer.stale = true; this._ink = null; this.invalidate(); };
+      for (const o of shown) {
+        if (!getImage(o.src, lost)) continue;        // not decoded yet: no grey stand-in over the colour
+        g.save();
+        if (rects.length) { let k = -1; try { k = pageIndexForBoxIn(rects, boundsOf(o)); } catch { k = -1; }
+          if (k >= 0) { const r = rects[k]; g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); } }
+        try { drawObject(g, o.kind === 'page' ? { ...o, kind: undefined, label: undefined } : o, () => { if (this._lineLayer) this._lineLayer.stale = true; this._ink = null; this.invalidate(); }); } catch {}
+        g.restore();
+      }
+      // the part of the screen the pages cover: the only part that needs laying over
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const o of shown) {
+        const wb = worldBounds(o);
+        const p = cam.toScreen(wb.x, wb.y), q = cam.toScreen(wb.x + wb.w, wb.y + wb.h);
+        x0 = Math.min(x0, p.x, q.x); y0 = Math.min(y0, p.y, q.y); x1 = Math.max(x1, p.x, q.x); y1 = Math.max(y1, p.y, q.y);
+      }
+      const area = { x: Math.max(0, Math.floor(x0 * d) - 1), y: Math.max(0, Math.floor(y0 * d) - 1) };
+      area.w = Math.min(bw, Math.ceil(x1 * d) + 1) - area.x; area.h = Math.min(bh, Math.ceil(y1 * d) + 1) - area.y;
+      L = this._lineLayer = { list, x: cam.x, y: cam.y, z: cam.z, w: bw, h: bh, d, canvas: c, area, stale: false };
+      this.lineLayerBuilds = (this.lineLayerBuilds || 0) + 1;
+    }
+    let { x, y, w, h } = L.area;
+    if (band) {
+      // the same device-pixel-aligned box drawScene painted (see _drawScene)
+      const a = cam.toScreen(band.x, band.y), b = cam.toScreen(band.x + band.w, band.y + band.h);
+      const bx0 = Math.floor(a.x * d - 1), by0 = Math.floor(a.y * d - 1), bx1 = Math.ceil(b.x * d + 1), by1 = Math.ceil(b.y * d + 1);
+      const nx = Math.max(x, bx0), ny = Math.max(y, by0);
+      w = Math.min(x + w, bx1) - nx; h = Math.min(y + h, by1) - ny; x = nx; y = ny;
+    }
+    if (w <= 0 || h <= 0) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(L.canvas, x, y, w, h, x, y, w, h);
+    ctx.restore();
   }
 
   /** Paint the scene into an offscreen buffer we can blit while inking. */
@@ -566,7 +658,12 @@ export class Surface {
     g.clearRect(0, 0, bw, bh);
     // an image that finishes decoding mid-stroke has to invalidate the freeze,
     // or it would not appear until the pen lifted
-    this.drawScene(g, this.width, this.height, () => { this._ink = null; this.invalidate(); });
+    // the frozen copy is the board WITHOUT the colouring pages' lines laid over: the screen frame lays them
+    // over once on top of it (and of the ink being written); in the copy as well, they would go over twice
+    const was = this._screenFrame;
+    this._screenFrame = true;
+    try { this.drawScene(g, this.width, this.height, () => { this._ink = null; this.invalidate(); }); }
+    finally { this._screenFrame = was; }
     return { canvas: c, key, rest: this.freezeRest(), cam: { x: this.cam.x, y: this.cam.y } };
   }
 
@@ -907,9 +1004,16 @@ export class Surface {
    * the picture drops it automatically.
    */
   draw() {
-    const { ctx, cam } = this;
     const w = this.width, h = this.height;
     if (!w || !h) return;
+    this._screenFrame = true;
+    try { this._drawFrame(); } finally { this._screenFrame = false; }
+  }
+
+  _drawFrame() {
+    const { ctx, cam } = this;
+    const w = this.width, h = this.height;
+    let bandPainted = null;
     // default ink asks the page whether it is dark, so the page has to be this board's
     setPageColor(this.store.doc.background && this.store.doc.background.color);
 
@@ -948,6 +1052,7 @@ export class Surface {
        * board load or a camera move is always the full one.
        */
       this.drawScene(ctx, w, h, () => this.invalidate(), this._band);
+      bandPainted = this._band;
     } else if (this._ink && this._ink.key === this.freezeKey()) {
       /*
        * Nothing has changed since the copy was taken, so blit it.
@@ -993,6 +1098,9 @@ export class Surface {
       // idle rebuild paint every object a second time a moment later.
       if (this._isHeavy()) this._snapshotScreen();
     }
+
+    // colouring pages: the lines go over whatever was just painted, the ink being written included
+    this._lineArtOverScreen(ctx, bandPainted);
 
     /*
      * "How much needs painting" is a question about ONE frame.
@@ -1458,6 +1566,8 @@ export class Surface {
         ctx.restore();
       } else drawObject(ctx, o);
     }
+    // colouring pages print with their lines over the colour, as on screen
+    drawLineArtOver(ctx, this.store.objects.filter((o) => isLineArt(o) && boxesIntersect(box, worldBounds(o))), undefined, rects);
     return c;
   }
 }

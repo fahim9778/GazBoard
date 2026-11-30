@@ -1363,5 +1363,10 @@
  "Try the other address above, if there is one.": "ওপরে অন্য ঠিকানা থাকলে সেটা চেষ্টা করুন।",
  "In Windows Settings, set this Wi-Fi to Private, and let GazBoard through the firewall.": "Windows Settings-এ এই Wi-Fi-কে Private করুন, আর ফায়ারওয়ালে GazBoard-কে অনুমতি দিন।",
  "Pause any VPN or ad blocker on the phone (such as AdGuard).": "ফোনে কোনো VPN বা অ্যাড ব্লকার (যেমন AdGuard) থাকলে সেটা কিছুক্ষণ বন্ধ রাখুন।",
- "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "স্কুলের Wi-Fi অনেক সময় ডিভাইসগুলোকে আলাদা রাখে: ফোনের হটস্পট চালু করে এই কম্পিউটারটা তাতে যুক্ত করুন।"
+ "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "স্কুলের Wi-Fi অনেক সময় ডিভাইসগুলোকে আলাদা রাখে: ফোনের হটস্পট চালু করে এই কম্পিউটারটা তাতে যুক্ত করুন।",
+ "not a board": "এটা কোনো বোর্ড নয়",
+ "Could not open that page: {error}": "পাতাটা খোলা গেল না: {error}",
+ "Colour under the lines": "দাগের নিচে রং",
+ "Colour now goes under the lines of this picture": "এখন রং বসবে এই ছবির দাগের নিচে",
+ "Colour goes on top of this picture again": "রং আবার এই ছবির ওপরে বসবে"
 }

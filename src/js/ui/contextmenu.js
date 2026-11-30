@@ -21,6 +21,14 @@ function item(label, iconName, onClick, opts = {}) {
   return b;
 }
 
+/** For a selected picture: the "colour under the lines" switch, ticked when it is on. */
+function lineArtItem(app) {
+  const pics = app.selected.filter((o) => o.type === 'image');
+  if (!pics.length || pics.length !== app.selected.length) return null;
+  const on = pics.every((o) => o.lineArt);
+  return item(t('Colour under the lines'), on ? 'check' : 'image', () => app.command('image.lineArt'));
+}
+
 export function showContextMenu(app, e, fromSelectionBar = false) {
   const sel = app.surface.selection;
   const wp = app.surface.toWorld(e);
@@ -43,6 +51,8 @@ export function showContextMenu(app, e, fromSelectionBar = false) {
 
   if (allLocked) {
     menu.appendChild(item(t('Unlock'), 'unlock', () => app.command('edit.lock')));
+    const la = lineArtItem(app);
+    if (la) menu.appendChild(la);
     menu.appendChild(h('div', { class: 'menu-sep' }));
     menu.appendChild(item(t('Copy'), 'copy', () => app.command('edit.copy'), { key: 'Ctrl+C' }));
     menu.appendChild(item(t('Copy as picture'), 'image', () => app.command('edit.copyPicture')));
@@ -85,6 +95,8 @@ export function showContextMenu(app, e, fromSelectionBar = false) {
     menu.appendChild(h('div', { class: 'menu-sep' }));
     const locked = [...app.surface.selection].every((id) => app.store.get(id)?.locked);
     menu.appendChild(item(locked ? t('Unlock') : t('Lock'), locked ? 'unlock' : 'lock', () => app.command('edit.lock')));
+    const la = lineArtItem(app);
+    if (la) menu.appendChild(la);
     menu.appendChild(item(t('Export selection as PNG…'), 'image', () => app.command('export.pngSelection')));
     menu.appendChild(h('div', { class: 'menu-sep' }));
     menu.appendChild(item(t('Delete'), 'trash', () => app.command('edit.delete'), { key: 'Del', danger: true }));

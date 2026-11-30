@@ -1363,5 +1363,10 @@
  "Try the other address above, if there is one.": "Tente o outro endereço acima, se houver.",
  "In Windows Settings, set this Wi-Fi to Private, and let GazBoard through the firewall.": "Nas configurações do Windows, deixe esta rede Wi-Fi como Privada e libere o GazBoard no firewall.",
  "Pause any VPN or ad blocker on the phone (such as AdGuard).": "Pause qualquer VPN ou bloqueador de anúncios no celular (como o AdGuard).",
- "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "O Wi-Fi da escola costuma isolar os aparelhos: ative o roteador Wi-Fi do celular e conecte este computador a ele."
+ "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "O Wi-Fi da escola costuma isolar os aparelhos: ative o roteador Wi-Fi do celular e conecte este computador a ele.",
+ "not a board": "não é um quadro",
+ "Could not open that page: {error}": "Não foi possível abrir essa página: {error}",
+ "Colour under the lines": "Colorir sob as linhas",
+ "Colour now goes under the lines of this picture": "Agora a cor fica sob as linhas desta imagem",
+ "Colour goes on top of this picture again": "A cor volta a ficar sobre esta imagem"
 }

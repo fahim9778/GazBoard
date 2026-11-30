@@ -857,6 +857,43 @@ class App {
    * who restarted their PC would be staring at an empty screen with their work
    * sitting on disk a folder away.
    */
+  /**
+   * The web app opened from a link that names a board to open, like the "Colour it now" buttons on
+   * a colouring-pages page: ?open=rong-e-bijoy/01-the-river-crossing.gazboard
+   *
+   * Only a board that ships with the web app itself can be opened this way - a folder and a file
+   * name of plain lower-case letters, digits and dashes, fetched from this same site - so a link
+   * can never make GazBoard fetch something from somewhere else. The board is opened the way a
+   * file is: a second visit returns to the same board, and if it has been coloured since, GazBoard
+   * asks before putting the clean page over the colouring.
+   *
+   * @returns {Promise<boolean>} whether a board was opened
+   */
+  async openFromLink() {
+    let want = null;
+    try { want = new URLSearchParams(location.search).get('open'); } catch { return false; }
+    if (!want) return false;
+    // the address goes back to plain, so a reload or a bookmark opens GazBoard as usual
+    try { history.replaceState(history.state, '', location.pathname + location.hash); } catch { /* address kept */ }
+    if (!/^[a-z0-9-]+\/[a-z0-9-]+\.gazboard$/.test(want)) return false;
+    if (location.protocol !== 'https:' && location.protocol !== 'http:') return false;
+    try {
+      const res = await fetch(new URL('./' + want, location.href), { cache: 'no-cache' });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      if (!data || !Array.isArray(data.objects)) throw new Error(t('not a board'));
+      data.origin = 'link:' + want;
+      this.boardOpenedExplicitly = true;
+      await this.loadBoard(data, { asCopy: false });
+      // the whole page in view, ready to colour (loadBoard has already said what was opened)
+      if (this.pageCount) { try { this.fitToPage(0); } catch { /* the board is open either way */ } }
+      return true;
+    } catch (e) {
+      this.toast(t('Could not open that page: {error}', { error: (e && e.message) || String(e) }), 'help', 6000);
+      return false;
+    }
+  }
+
   async restoreLastBoard() {
     /*
      * Double-clicking a .gazboard file starts the app AND asks it to restore
@@ -879,6 +916,10 @@ class App {
      */
     const rev0 = this.store.rev, doc0 = this.store.doc.id;
     const taken = () => this.boardOpenedExplicitly || this.store.rev !== rev0 || this.store.doc.id !== doc0 || !!this.interaction?.action;
+    if (taken()) return;
+    // the web app opened from a "Colour it now" link: that page, not the last board
+    // (asked only after the board on screen is noted above, so ink written meanwhile still wins)
+    if (await this.openFromLink()) return;
     if (taken()) return;
     try {
       // Ask first, guess second. The main process knows a file was
@@ -2592,6 +2633,15 @@ class App {
         this.confirm(t('Clear canvas?'), t('Everything on this board will be removed. You can undo this.'), t('Clear'))
           .then((ok) => { if (ok) { s.clear(); sf.selection.clear(); } });
         break;
+      case 'image.lineArt': {
+        // a colouring page: colour goes under its lines (see drawLineArtOver in core/render.js)
+        const pics = this.selected.filter((o) => o.type === 'image');
+        if (!pics.length) break;
+        const on = !pics.every((o) => o.lineArt);
+        s.updateMany(pics.map((o) => o.id), { lineArt: on || undefined }, on ? 'colour under the lines' : 'colour over the lines');
+        this.toast(on ? t('Colour now goes under the lines of this picture') : t('Colour goes on top of this picture again'), 'check');
+        break;
+      }
       case 'edit.lock': {
         const objs = this.selected;
         if (!objs.length) break;

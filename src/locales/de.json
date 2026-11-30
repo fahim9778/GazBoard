@@ -1363,5 +1363,10 @@
  "Try the other address above, if there is one.": "Probier die andere Adresse oben, falls es eine gibt.",
  "In Windows Settings, set this Wi-Fi to Private, and let GazBoard through the firewall.": "Stell dieses WLAN in den Windows-Einstellungen auf Privat und lass GazBoard durch die Firewall.",
  "Pause any VPN or ad blocker on the phone (such as AdGuard).": "Pausiere VPN oder Werbeblocker auf dem Handy (zum Beispiel AdGuard).",
- "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "Schul-WLANs trennen Geräte oft voneinander: Schalte den Hotspot am Handy ein und verbinde diesen Computer damit."
+ "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "Schul-WLANs trennen Geräte oft voneinander: Schalte den Hotspot am Handy ein und verbinde diesen Computer damit.",
+ "not a board": "keine Tafel",
+ "Could not open that page: {error}": "Diese Seite ließ sich nicht öffnen: {error}",
+ "Colour under the lines": "Unter den Linien ausmalen",
+ "Colour now goes under the lines of this picture": "Farbe liegt jetzt unter den Linien dieses Bildes",
+ "Colour goes on top of this picture again": "Farbe liegt wieder über diesem Bild"
 }

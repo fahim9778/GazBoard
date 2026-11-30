@@ -14,7 +14,7 @@
 // enlarged: content smaller than the frame is drawn at its own size and
 // centred rather than blown up to fill it.
 
-import { drawObject, isDarkBoard, setDarkBoard } from '../core/render.js';
+import { drawObject, isDarkBoard, setDarkBoard, drawLineArtOver, isLineArt } from '../core/render.js';
 import { boundsOf } from '../core/store.js';
 
 // A board with tens of thousands of objects would take a visible pause to draw
@@ -72,6 +72,7 @@ function paint(objects, w, h, onload, opts) {
   for (const o of list) {
     try { drawObject(ctx, o, onload); } catch { /* one bad object is not a broken dialog */ }
   }
+  drawLineArtOver(ctx, list.filter(isLineArt), onload);
   return out();
 }
 
@@ -165,6 +166,12 @@ export async function boardPictureGently(objects, background, pause, sliceMs = 6
         } while (i < list.length && performance.now() - t0 < sliceMs);
       } finally { setDarkBoard(dark); }
       if (i < list.length) await pause();
+    }
+    const lines = list.filter(isLineArt);
+    if (lines.length) {
+      const dark = isDarkBoard();
+      setDarkBoard(false);
+      try { place(); drawLineArtOver(ctx, lines, () => {}); } finally { setDarkBoard(dark); }
     }
     return out();
   } catch { return null; }

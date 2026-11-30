@@ -1,7 +1,7 @@
 // Canvas painting: backgrounds, every object type, and the selection chrome.
 
 import { boundsOf, worldBounds, strokeDrawWidth, tableDim } from './store.js';
-import { pageRects as worldPageRects } from './pages.js';
+import { pageRects as worldPageRects, pageIndexForBoxIn } from './pages.js';
 import { hexToRgba, readableText, wrapText, fitFontSize, clamp } from './util.js';
 import { inkPath, inkRuns, strokeWeight, hasPressureVariation } from './ink.js';
 import { drawGraph } from './graph.js';
@@ -1369,6 +1369,41 @@ export function drawObject(ctx, o, onload, editing = null) {
     case 'boardlink': drawBoardLink(ctx, o, onload); break;
   }
   ctx.restore();
+}
+
+
+/**
+ * Colour under the lines.
+ *
+ * A picture marked `lineArt` - a colouring page - is drawn where it belongs in
+ * the stack, and then laid over everything a second time with "multiply". White
+ * multiplied by any colour is that colour, and black stays black, so the paper
+ * of the page vanishes and only its lines come back on top: whatever was
+ * coloured in sits under the lines, as with crayons on a printed page, however
+ * thick the pen. The board itself is unchanged; this is only how it is drawn.
+ *
+ * @param {CanvasRenderingContext2D} ctx  in board coordinates
+ * @param {object[]} list  the pictures to lay over (callers pass only lineArt ones)
+ * @param {Array<{x,y,w,h}>} [rects]  the pages, so each is clipped to its own sheet as on screen
+ */
+export function isLineArt(o) { return !!(o && o.type === 'image' && o.lineArt && !o.hidden); }
+export function drawLineArtOver(ctx, list, onload, rects = null) {
+  if (!list || !list.length) return;
+  for (const o of list) {
+    if (!isLineArt(o)) continue;
+    // not decoded yet: its grey stand-in must not be multiplied over the colour - it comes once it has
+    if (!getImage(o.src, onload)) continue;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    if (rects && rects.length) {
+      let k = -1;
+      try { k = pageIndexForBoxIn(rects, boundsOf(o)); } catch { k = -1; }
+      if (k >= 0) { const r = rects[k]; ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip(); }
+    }
+    // the page's drop shadow and border are not lines: only the picture itself goes over
+    try { drawObject(ctx, o.kind === 'page' ? { ...o, kind: undefined, label: undefined } : o, onload); } catch { /* one picture never stops a frame */ }
+    ctx.restore();
+  }
 }
 
 /* =================================================================== *

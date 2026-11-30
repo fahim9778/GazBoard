@@ -35,7 +35,7 @@ import { Surface } from './core/surface.js';
 import { Camera } from './core/camera.js';
 import { Store, boundsOf } from './core/store.js';
 import { pageRects, pageIndexForBoxIn } from './core/pages.js';
-import { drawObject, setPageColor, getImage } from './core/render.js';
+import { drawObject, setPageColor, getImage, drawLineArtOver, isLineArt } from './core/render.js';
 import { encoderChoice } from './replay.js';
 import { muxMp4AV, muxWebmAV } from './videomux.js';
 import { progressToast } from './backup.js';
@@ -738,6 +738,8 @@ export async function makeLessonVideo(lesson, { signal, onProgress, yieldTo } = 
   let imagesArrived = false;
   const painter = {
     cam, dpr: s, store, editing: null, _paper: null,
+    // the base is painted without the colouring pages' lines laid over: each frame lays them over once (below)
+    _screenFrame: true,
     screenTransform: Surface.prototype.screenTransform,
     _paintPaper: Surface.prototype._paintPaper,
     laser: [], laserColor: lesson.laserColor || null
@@ -775,6 +777,7 @@ export async function makeLessonVideo(lesson, { signal, onProgress, yieldTo } = 
   // A lesson is mostly talking over a board that is standing still. A frame that is the same picture as the one
   // before is handed to the encoder again as it is, without being drawn or copied off the canvas a second time.
   let held = null, heldKey = '';
+  let lines = [], linesRev = -1;
   const page = (store.doc.background && store.doc.background.color) || null;
   try {
     for (let i = 0; i < frames; i++) {
@@ -854,6 +857,12 @@ export async function makeLessonVideo(lesson, { signal, onProgress, yieldTo } = 
         const o = ev.op.obj, n = pointsBy(ev.draw, T, o.points.length);
         if (n < 1) continue;
         try { drawObject(octx, n >= o.points.length ? o : { ...o, points: o.points.slice(0, Math.max(2, n)) }); } catch { /* one line never stops the video */ }
+      }
+      // colouring pages: their lines over the colour, as on the board (see drawLineArtOver)
+      if (linesRev !== store.rev) { linesRev = store.rev; lines = store.objects.filter(isLineArt); }
+      if (lines.length) {
+        octx.setTransform(s * z, 0, 0, s * z, s * cam.x, s * cam.y);
+        drawLineArtOver(octx, lines, () => { imagesArrived = true; }, pageRects(store.doc.pages || []));
       }
       // the laser, as it looked at this moment
       const L = lesson.laser;

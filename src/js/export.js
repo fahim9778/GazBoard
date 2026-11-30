@@ -6,7 +6,7 @@ import { pageRects } from './core/pages.js';
 import { wrapText, boxesIntersect } from './core/util.js';
 import { objectRuns, layoutRich, effective, needsRich, chipColours, chipPad } from './core/richtext.js';
 import { layoutPages } from './ui/pdfdialog.js';
-import { FONT, faceOf, CURTAIN_COLOR, drawBoardLink, linkRectsOf, getImage, setDarkBoard, isDarkBoard, pencilDarkness, pencilWidth } from './core/render.js';
+import { FONT, faceOf, CURTAIN_COLOR, drawBoardLink, linkRectsOf, getImage, setDarkBoard, isDarkBoard, pencilDarkness, pencilWidth, isLineArt } from './core/render.js';
 import { refLabel, refMissing, lookupBoard } from './core/boardrefs.js';
 import { Store } from './core/store.js';
 import { useConnectorStore } from './core/connectors.js';
@@ -306,6 +306,13 @@ function svgObjects(objects, meas) {
       }
       parts.push('</g>');
     }
+  }
+  // colouring pages: their lines again on top, multiplied, so the colour sits under them (see drawLineArtOver)
+  for (const o of objects) {
+    if (!isLineArt(o)) continue;
+    const b = worldBounds(o);
+    const rot = o.rotation ? ` transform="rotate(${(o.rotation * 180) / Math.PI} ${b.x + b.w / 2} ${b.y + b.h / 2})"` : '';
+    parts.push(`<image x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" href="${o.src}" preserveAspectRatio="none" style="mix-blend-mode:multiply"${rot}/>`);
   }
   return parts;
 }

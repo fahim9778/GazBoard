@@ -1363,5 +1363,10 @@
  "Try the other address above, if there is one.": "جرّب العنوان الآخر أعلاه، إن وُجد.",
  "In Windows Settings, set this Wi-Fi to Private, and let GazBoard through the firewall.": "في إعدادات Windows، اجعل شبكة Wi-Fi هذه خاصة (Private)، واسمح لـ GazBoard عبر جدار الحماية.",
  "Pause any VPN or ad blocker on the phone (such as AdGuard).": "أوقف مؤقتًا أي VPN أو مانع إعلانات على الهاتف (مثل AdGuard).",
- "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "شبكات Wi-Fi في المدارس كثيرًا ما تعزل الأجهزة عن بعضها: شغّل نقطة الاتصال في هاتفك ووصّل هذا الحاسوب بها."
+ "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "شبكات Wi-Fi في المدارس كثيرًا ما تعزل الأجهزة عن بعضها: شغّل نقطة الاتصال في هاتفك ووصّل هذا الحاسوب بها.",
+ "not a board": "هذه ليست لوحة",
+ "Could not open that page: {error}": "تعذّر فتح هذه الصفحة: {error}",
+ "Colour under the lines": "التلوين تحت الخطوط",
+ "Colour now goes under the lines of this picture": "الألوان الآن تحت خطوط هذه الصورة",
+ "Colour goes on top of this picture again": "الألوان فوق هذه الصورة مرة أخرى"
 }

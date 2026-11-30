@@ -40,6 +40,20 @@ async function build() {
   console.log('Copying static assets, scripts, vendors and stylesheets...');
   await copyRecursive(SRC, OUT);
 
+  // 2b. Pages that live beside the app rather than in it (pages/<name>, e.g. the Victory Day colouring
+  // pages): served at /<name>/ on the web, and never packed into the desktop or Android apps, which
+  // only take src/. A name the app itself already uses is refused rather than written over.
+  const PAGES = path.join(ROOT, 'pages');
+  if (fs.existsSync(PAGES)) {
+    for (const entry of await fsp.readdir(PAGES, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dest = path.join(OUT, entry.name);
+      if (fs.existsSync(dest)) throw new Error(`Build failed: pages/${entry.name} would overwrite the app's own ${entry.name}`);
+      console.log(`Copying pages/${entry.name} -> /${entry.name}/`);
+      await copyRecursive(path.join(PAGES, entry.name), dest);
+    }
+  }
+
   // 3. Inject package version into generated web-adapter.js and sw.js
   const versionLiteral = JSON.stringify(version);
 

@@ -22,7 +22,7 @@
 // The replay never touches the board: it works on a copy taken when it opens,
 // and nothing it draws is saved.
 
-import { drawObject, drawRuling, setDarkBoard, isDarkBoard } from './core/render.js';
+import { drawObject, drawRuling, setDarkBoard, isDarkBoard, drawLineArtOver, isLineArt } from './core/render.js';
 import { boundsOf, worldBounds } from './core/store.js';
 import { pageRects, pageIndexForBoxIn } from './core/pages.js';
 import { h } from './ui/popover.js';
@@ -235,7 +235,7 @@ export class ReplayRenderer {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'copy';
     ctx.drawImage(this.base, 0, 0);
     ctx.restore();
-    if (this.drawn !== this.doneBy(t)) return;           // still catching up: the base is the honest picture
+    if (this.drawn !== this.doneBy(t)) { this.linesOver(ctx, t); return; }   // still catching up: the base is the honest picture
     const wasDark = isDarkBoard();
     setDarkBoard(false);
     try {
@@ -245,6 +245,20 @@ export class ReplayRenderer {
         if (this.shows(it)) this.paint(ctx, it.o, Math.min(1, (t - it.t0) / (it.d || 1)));
       }
     } finally { setDarkBoard(wasDark); }
+    this.linesOver(ctx, t);
+  }
+
+  /** Colouring pages already on the board at time t: their lines over the colour, as on the board itself. */
+  linesOver(ctx, t, k = this.k, ox = this.ox, oy = this.oy) {
+    if (this._lines === undefined) this._lines = this.items.filter((it) => isLineArt(it.o));
+    if (!this._lines.length) return;
+    const on = this._lines.filter((it) => it.t0 <= t).map((it) => it.o);
+    if (!on.length) return;
+    const wasDark = isDarkBoard();
+    setDarkBoard(false);
+    ctx.save();
+    ctx.setTransform(k, 0, 0, k, ox, oy);
+    try { drawLineArtOver(ctx, on, undefined, this.rects); } finally { ctx.restore(); setDarkBoard(wasDark); }
   }
 
   /** Part of this canvas - the board region v - filling a W x H picture, with the writing in progress on top. */
@@ -255,8 +269,8 @@ export class ReplayRenderer {
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.base, v.x * this.k + this.ox, v.y * this.k + this.oy, v.w * this.k, v.h * this.k, 0, 0, W, H);
     ctx.restore();
-    if (this.drawn !== this.doneBy(t)) return;
     const k = W / v.w, ox = -v.x * k, oy = -v.y * k;
+    if (this.drawn !== this.doneBy(t)) { this.linesOver(ctx, t, k, ox, oy); return; }
     const wasDark = isDarkBoard();
     setDarkBoard(false);
     try {
@@ -266,6 +280,7 @@ export class ReplayRenderer {
         if (this.shows(it)) this.paint(ctx, it.o, Math.min(1, (t - it.t0) / (it.d || 1)), k, ox, oy);
       }
     } finally { setDarkBoard(wasDark); }
+    this.linesOver(ctx, t, k, ox, oy);
   }
 
   dispose() { this.marks.clear(); this.base.width = this.base.height = 1; }

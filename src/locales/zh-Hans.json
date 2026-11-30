@@ -1363,5 +1363,10 @@
  "Try the other address above, if there is one.": "如果上面有另一个地址，试试那个。",
  "In Windows Settings, set this Wi-Fi to Private, and let GazBoard through the firewall.": "在 Windows 设置里把这个 Wi-Fi 设为“专用网络”，并允许 GazBoard 通过防火墙。",
  "Pause any VPN or ad blocker on the phone (such as AdGuard).": "暂时关闭手机上的 VPN 或广告拦截应用（例如 AdGuard）。",
- "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "学校的 Wi-Fi 常常会把设备彼此隔开：打开手机热点，让这台电脑连上它。"
+ "School Wi-Fi often keeps devices apart: turn on the hotspot on your phone and connect this computer to it.": "学校的 Wi-Fi 常常会把设备彼此隔开：打开手机热点，让这台电脑连上它。",
+ "not a board": "这不是白板",
+ "Could not open that page: {error}": "无法打开该页面：{error}",
+ "Colour under the lines": "在线条下方上色",
+ "Colour now goes under the lines of this picture": "颜色现在会在这张图片的线条下方",
+ "Colour goes on top of this picture again": "颜色又会盖在这张图片上方"
 }
