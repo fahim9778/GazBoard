@@ -83,6 +83,17 @@ h2.sec{font-size:34px;margin:0}
 .story .who{margin:8px 0 0;font-size:14px}
 .story .who span{color:#6b5a45}
 .orig{display:block;margin-top:10px;text-decoration:none;color:#6b5a45;font-size:13px;text-align:center}
+.orig{cursor:zoom-in}
+.lb{position:fixed;inset:0;background:rgba(12,18,16,.94);z-index:50;display:none;flex-direction:column}
+.lb.show{display:flex}
+.lb-top{display:flex;align-items:center;gap:12px;padding:12px 16px;color:#fff}
+.lb-top p{margin:0;flex:1;font-size:14px;line-height:1.4}
+.lb-top small{display:block;opacity:.7;font-size:12px}
+.lb-x{background:#fff;color:#111;border:0;border-radius:999px;width:38px;height:38px;font-size:22px;line-height:1;cursor:pointer;flex:none}
+.lb-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 16px 20px;text-align:center}
+.lb-body img{width:100%;max-width:1100px;background:#fff;border-radius:6px;cursor:zoom-in}
+.lb-body.zoom img{width:200%;max-width:none;cursor:zoom-out}
+.lb-hint{color:#fff;opacity:.6;font-size:12px;text-align:center;padding:0 0 10px}
 .orig img{width:100%;display:block;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12);margin-bottom:6px}
 .story details{margin-top:8px;font-size:15px}
 .story summary{cursor:pointer;font-weight:600;color:var(--green)}
@@ -139,8 +150,8 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
         <div class="story">
           <blockquote>“দেশ স্বাধীন করেই তোমার ছেলে তোমার বুকে ফিরবে। তুমি শুধু দোয়া করবে।”</blockquote>
           <p class="who">মুক্তিযোদ্ধা জয়নাল আবেদীন, মা সবর বানুকে<br><span>হাতিবান্ধা, ত্রিপুরা · ১১ নভেম্বর ১৯৭১</span></p>
-          <a class="orig" data-href="letters/letter-1.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-1.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
-          <details><summary>গল্পটা পড়ুন</summary><p>মাকে বিদায় জানিয়ে এক দিন এক রাত গাদাগাদি করে নৌকায়, তারপর আরও এক রাত হেঁটে সীমান্তের ওপারে পৌঁছেছিলেন জয়নাল। তখনও তাঁদের হাতে অস্ত্র আসেনি। তবু চিঠিতে কোনো ভয় নেই, আছে শুধু ফিরে আসার প্রতিজ্ঞা।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৯৬</p></details>
+          <a class="orig" data-href="letters/letter-1.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-1.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · ছুঁয়ে বড় করে পড়ুন</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>মাকে বিদায় জানিয়ে এক দিন এক রাত গাদাগাদি করে নৌকায়, তারপর আরও এক রাত হেঁটে সীমান্তের ওপারে পৌঁছেছিলেন জয়নাল। তখনও তাঁদের হাতে অস্ত্র আসেনি। তবু চিঠিতে কোনো ভয় নেই, আছে শুধু ফিরে আসার প্রতিজ্ঞা।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ৯৬</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/01-the-river-crossing.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="01-the-river-crossing.png" download>PNG</a><a data-href="01-the-river-crossing.gazboard" download>GazBoard file</a></div>
@@ -160,7 +171,7 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
           <blockquote>“বাড়িওয়ালা পুঁটি ভাজি, শোল মাছের ঝোল আর কলাইয়ের ডাল দিয়ে আমাদের খাইয়েছিলেন।”</blockquote>
           <p class="who">মুক্তিযোদ্ধা মো. আবদুর রহিম, মাকে<br><span>বহরমপুর হাসপাতাল · ২ আগস্ট ১৯৭১</span></p>
           
-          <details><summary>গল্পটা পড়ুন</summary><p>২২ জুলাই রাতে কুষ্টিয়ার গোয়ালগাঁয় তোফায়েলউদ্দিনের বাড়িতে আশ্রয় পান ২৫ জন মুক্তিযোদ্ধা। সেই রাতেই হামলা হয়। আশ্রয়দাতা পরিবারের সবাই প্রাণ হারান; বেঁচে যায় শুধু চার মাসের শিশু মুক্তি। যাঁরা ঘর খুলে দিয়েছিলেন, এই পাতা তাঁদের জন্য।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৫৪–৫৬</p></details>
+          <details><summary>গল্পটা পড়ুন</summary><p>২২ জুলাই রাতে কুষ্টিয়ার গোয়ালগাঁয় তোফায়েলউদ্দিনের বাড়িতে আশ্রয় পান ২৫ জন মুক্তিযোদ্ধা। সেই রাতেই হামলা হয়। আশ্রয়দাতা পরিবারের সবাই প্রাণ হারান; বেঁচে যায় শুধু চার মাসের শিশু মুক্তি। যাঁরা ঘর খুলে দিয়েছিলেন, এই পাতা তাঁদের জন্য।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ৫৪–৫৬</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/02-the-village-that-hid-them.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="02-the-village-that-hid-them.png" download>PNG</a><a data-href="02-the-village-that-hid-them.gazboard" download>GazBoard file</a></div>
@@ -179,8 +190,8 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
         <div class="story">
           <blockquote>“শীতে কষ্ট পাচ্ছি, একটা সোয়েটার যেকোনো দামেরই হোক (একটু ভালো) নীল অথবা সবুজ রঙের পাঠিয়ে দিবেন”</blockquote>
           <p class="who">শহীদ মুক্তিযোদ্ধা ফেরদৌস দৌলা বাবলু, বাবাকে<br><span>১৫ অক্টোবর ১৯৭১</span></p>
-          <a class="orig" data-href="letters/letter-3.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-3.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
-          <details><summary>গল্পটা পড়ুন</summary><p>অবরুদ্ধ শহরের খবর — আগুন, কারফিউ, হাসপাতালে জায়গা নেই — চিঠিতে বাড়িতে জানাতেন বাবলু। সে দিনগুলোতে ঘরে ঘরে মানুষ অপেক্ষা করত এমন চিঠির, রেডিওর খবরের। ২৬ নভেম্বর ১৯৭১ তিনি শহীদ হন; নীল বা সবুজ সোয়েটারটা আর পরা হয়নি।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৭৯–৮০</p></details>
+          <a class="orig" data-href="letters/letter-3.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-3.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · ছুঁয়ে বড় করে পড়ুন</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>অবরুদ্ধ শহরের খবর — আগুন, কারফিউ, হাসপাতালে জায়গা নেই — চিঠিতে বাড়িতে জানাতেন বাবলু। সে দিনগুলোতে ঘরে ঘরে মানুষ অপেক্ষা করত এমন চিঠির, রেডিওর খবরের। ২৬ নভেম্বর ১৯৭১ তিনি শহীদ হন; নীল বা সবুজ সোয়েটারটা আর পরা হয়নি।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ৭৯–৮০</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/03-listening-to-the-radio.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="03-listening-to-the-radio.png" download>PNG</a><a data-href="03-listening-to-the-radio.gazboard" download>GazBoard file</a></div>
@@ -200,7 +211,7 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
           <blockquote>“আজ হাসপাতালে শুয়ে তোমার স্নেহমাখা মুখখানি বারবার মনে পড়ছে।”</blockquote>
           <p class="who">এক মুক্তিযোদ্ধা, মাকে<br><span>বাংলাদেশ · ৩ ডিসেম্বর ১৯৭১</span></p>
           
-          <details><summary>গল্পটা পড়ুন</summary><p>চিঠির শেষে নাম নেই, আছে শুধু ‘তোমার ছেলে’। গুলিবিদ্ধ হয়ে হাসপাতালে শুয়ে তিনি লিখেছিলেন, সেরে উঠে আবার যুদ্ধে ফিরতে চান। যাঁরা আহতদের বাঁচিয়ে রেখেছিলেন — নার্স, চিকিৎসক, স্বেচ্ছাসেবী — এই পাতা তাঁদেরও।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ১০৬</p></details>
+          <details><summary>গল্পটা পড়ুন</summary><p>চিঠির শেষে নাম নেই, আছে শুধু ‘তোমার ছেলে’। গুলিবিদ্ধ হয়ে হাসপাতালে শুয়ে তিনি লিখেছিলেন, সেরে উঠে আবার যুদ্ধে ফিরতে চান। যাঁরা আহতদের বাঁচিয়ে রেখেছিলেন — নার্স, চিকিৎসক, স্বেচ্ছাসেবী — এই পাতা তাঁদেরও।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ১০৬</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/04-the-field-hospital.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="04-the-field-hospital.png" download>PNG</a><a data-href="04-the-field-hospital.gazboard" download>GazBoard file</a></div>
@@ -220,7 +231,7 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
           <blockquote>“আপনার দুই মেয়েকে পুরুষের মতো শিক্ষায় শিক্ষিত করে তুলবেন।”</blockquote>
           <p class="who">শহীদ মুক্তিযোদ্ধা মো. সিরাজুল ইসলাম, বাবাকে<br><span>টেকেরহাট · ৩০ জুলাই ১৯৭১</span></p>
           
-          <details><summary>গল্পটা পড়ুন</summary><p>যুদ্ধের মাঝখানে বসেও সিরাজুলের ভাবনা ছিল বোনদের পড়াশোনা নিয়ে। নয় দিন পর, ৮ আগস্ট, জামালগঞ্জের সাচনায় সম্মুখযুদ্ধে তিনি শহীদ হন। ১৪ ডিসেম্বর, শহীদ বুদ্ধিজীবী দিবসে, এই পাতা শিক্ষার আলো জ্বালিয়ে রাখা মানুষদের জন্য।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৫০</p></details>
+          <details><summary>গল্পটা পড়ুন</summary><p>যুদ্ধের মাঝখানে বসেও সিরাজুলের ভাবনা ছিল বোনদের পড়াশোনা নিয়ে। নয় দিন পর, ৮ আগস্ট, জামালগঞ্জের সাচনায় সম্মুখযুদ্ধে তিনি শহীদ হন। ১৪ ডিসেম্বর, শহীদ বুদ্ধিজীবী দিবসে, এই পাতা শিক্ষার আলো জ্বালিয়ে রাখা মানুষদের জন্য।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ৫০</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/05-the-teacher.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="05-the-teacher.png" download>PNG</a><a data-href="05-the-teacher.gazboard" download>GazBoard file</a></div>
@@ -239,8 +250,8 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
         <div class="story">
           <blockquote>“বিজয়ের পর যে উৎসব হবে, সেই উৎসবে আপনাকেই তো আমাদের গলায় মালা পরিয়ে দিতে হবে।”</blockquote>
           <p class="who">শহীদ মুক্তিযোদ্ধা মুন্সী আবু হাসমত রশিদ (আজু), মা তাহমিনা বেগমকে<br><span>২৫ আগস্ট ১৯৭১</span></p>
-          <a class="orig" data-href="letters/letter-6.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-6.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
-          <details><summary>গল্পটা পড়ুন</summary><p>মা আজুকে বাড়ি ফিরতে লিখেছিলেন। আজু লিখলেন, এখন নয় — বিজয়ের উৎসবে মা নিজের হাতে মালা পরাবেন। কয়েক দিনের মধ্যেই সাভারের কাছে শিমুলতলীতে তিনি শহীদ হন। বিজয় এসেছিল; মালাটা পরানো হয়নি। এই সকাল তাঁর।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ৬৫</p></details>
+          <a class="orig" data-href="letters/letter-6.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-6.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · ছুঁয়ে বড় করে পড়ুন</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>মা আজুকে বাড়ি ফিরতে লিখেছিলেন। আজু লিখলেন, এখন নয় — বিজয়ের উৎসবে মা নিজের হাতে মালা পরাবেন। কয়েক দিনের মধ্যেই সাভারের কাছে শিমুলতলীতে তিনি শহীদ হন। বিজয় এসেছিল; মালাটা পরানো হয়নি। এই সকাল তাঁর।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ৬৫</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/06-victory-morning.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="06-victory-morning.png" download>PNG</a><a data-href="06-victory-morning.gazboard" download>GazBoard file</a></div>
@@ -259,8 +270,8 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
         <div class="story">
           <blockquote>“দেশের এই সংকটময় মুহূর্তে আমি ঘরে বসে থাকতে পারি না।”</blockquote>
           <p class="who">শহীদ আবদুল্লাহ হিল বাকী (সাজু), বীর প্রতীক, মা আমেনা বাকীকে<br><span>১৮ আগস্ট ১৯৭১</span></p>
-          <a class="orig" data-href="letters/letter-7.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-7.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · the original letter</span></a>
-          <details><summary>গল্পটা পড়ুন</summary><p>ঢাকার আরও ২০ জন যুবকের সঙ্গে সীমান্তের পথ ধরেছিলেন সাজু। মাকে কাঁদতে বারণ করে লিখেছিলেন, দেশ স্বাধীনের জন্য দোয়া করো। তিপ্পান্ন বছর পর, ২০২৪-এর জুলাইয়ে, আরেক প্রজন্মও ঘরে বসে থাকেনি।</p><p class="src">সূত্র: একাত্তরের চিঠি, পৃষ্ঠা ১৮</p></details>
+          <a class="orig" data-href="letters/letter-7.jpg" target="_blank" rel="noopener"><img alt="মূল চিঠি" data-src="letters/letter-7.jpg" src="thumbs/blank.gif"><span>মূল চিঠি · ছুঁয়ে বড় করে পড়ুন</span></a>
+          <details><summary>গল্পটা পড়ুন</summary><p>ঢাকার আরও ২০ জন যুবকের সঙ্গে সীমান্তের পথ ধরেছিলেন সাজু। মাকে কাঁদতে বারণ করে লিখেছিলেন, দেশ স্বাধীনের জন্য দোয়া করো। তিপ্পান্ন বছর পর, ২০২৪-এর জুলাইয়ে, আরেক প্রজন্মও ঘরে বসে থাকেনি।</p><p class="src">পুরো চিঠিটা পড়ুন: একাত্তরের চিঠি (প্রথমা প্রকাশন), পৃষ্ঠা ১৮</p></details>
         </div>
         <a class="btn go" data-href="../?open=rong-e-bijoy/07-july-2024-the-same-spirit.gazboard">এখনই রং করুন <small>Colour it now</small></a>
         <div class="dl"><a data-href="07-july-2024-the-same-spirit.png" download>PNG</a><a data-href="07-july-2024-the-same-spirit.gazboard" download>GazBoard file</a></div>
@@ -292,6 +303,11 @@ footer{padding:34px 0 50px;color:var(--muted);font-family:Inter,'BnDigits','Hind
 
 <footer class="wrap">GazBoard — free, offline whiteboard by theBoringCode · Pages may be shared freely for personal and classroom use.</footer>
 <div class="toast" id="toast">Copied</div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="মূল চিঠি">
+  <div class="lb-top"><p id="lbCap"></p><button class="lb-x" id="lbX" aria-label="বন্ধ করুন">×</button></div>
+  <div class="lb-body" id="lbBody"><img id="lbImg" alt="মূল চিঠি"></div>
+  <div class="lb-hint">ছুঁয়ে বড়-ছোট করুন · Tap to zoom</div>
+</div>
 <script>
 /*
  * One page a day, 10 to 16 December, each opening at midnight Bangladesh time (UTC+6). Until its
@@ -321,6 +337,30 @@ document.querySelectorAll('.tag').forEach(function (t) {
     try { navigator.clipboard.writeText(v).then(done, done); } catch (e) { done(); }
   });
 });
+/* The original letter, full size on the page: tap the scan under a story to read it whole. */
+(function () {
+  var lb = document.getElementById('lb'), img = document.getElementById('lbImg'), body = document.getElementById('lbBody'), cap = document.getElementById('lbCap');
+  function close() { lb.classList.remove('show'); body.classList.remove('zoom'); document.body.style.overflow = ''; }
+  document.querySelectorAll('a.orig').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var href = a.getAttribute('href');
+      if (!href) { e.preventDefault(); return; }       // still locked
+      e.preventDefault();
+      var card = a.closest('.card');
+      var who = card && card.querySelector('.who');
+      var src = card && card.querySelector('.src');
+      cap.innerHTML = '';
+      if (who) cap.appendChild(document.createTextNode(who.firstChild ? who.firstChild.textContent : who.textContent));
+      if (src) { var sm = document.createElement('small'); sm.textContent = src.textContent; cap.appendChild(sm); }
+      img.src = href;
+      lb.classList.add('show'); body.scrollTop = 0; document.body.style.overflow = 'hidden';
+    });
+  });
+  img.addEventListener('click', function () { body.classList.toggle('zoom'); });
+  document.getElementById('lbX').addEventListener('click', close);
+  lb.addEventListener('click', function (e) { if (e.target === lb) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && lb.classList.contains('show')) close(); });
+})();
 </script>
 </body>
 </html>
