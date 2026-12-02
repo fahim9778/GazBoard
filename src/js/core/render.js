@@ -21,18 +21,198 @@ export const faceOf = (id) => fontStack(id || 'ui');
 
 /* ---------- image cache ---------- */
 const imgCache = new Map();
+// Cache at most 64 MiB of native RGBA pixels on renderers that need them.
+const MAX_NATIVE_PIXELS = 16 * 1024 * 1024;
+const nativeImages = new Set(); // oldest paint first
+let nativePixels = 0, paint = 0, paintPending = false;
+let decodeProbe;
+let samplingMode = { direct: false };
+let sampledImages = new WeakSet();
+let failedImages = new WeakSet();
+
+function releaseImage(entry) {
+  entry.owner.delete(entry);
+  nativeImages.delete(entry);
+  nativePixels -= entry.bitmap.width * entry.bitmap.height;
+  entry.bitmap.close();
+}
+
+export function resetImageSampling(recheckRenderer = false) {
+  for (const entry of nativeImages) releaseImage(entry);
+  decodeProbe = null;
+  sampledImages = new WeakSet();
+  failedImages = new WeakSet();
+  if (recheckRenderer) checkDirectSampling();
+}
+
+// Chromium can choose a reduced decode based on the first canvas draw. Flush
+// one native-scale pixel so its decoder sees the original dimensions first.
+function sampleAtNativeScale(img) {
+  if (sampledImages.has(img) || typeof OffscreenCanvas === 'undefined') return;
+  sampledImages.add(img);
+  try {
+    decodeProbe ??= new OffscreenCanvas(1, 1).getContext('2d');
+    decodeProbe.drawImage(img, 0, 0);
+    decodeProbe.canvas.transferToImageBitmap().close();
+  } catch {
+    decodeProbe = null;
+  }
+}
+
+// The accelerated and software Canvas 2D pipelines can sample the same image
+// differently. Compare a fractional downscale once before taking the fast path.
+async function checkDirectSampling() {
+  const mode = samplingMode = { direct: false };
+  try {
+    const source = document.createElement('canvas');
+    source.width = 129; source.height = 65;
+    const g = source.getContext('2d');
+    g.fillStyle = 'white'; g.fillRect(0, 0, 129, 65);
+    g.fillStyle = 'black';
+    for (let x = 0; x < 129; x += 5) g.fillRect(x, 0, 2, 65);
+    const img = new Image();
+    img.src = source.toDataURL();
+    await img.decode();
+    sampleAtNativeScale(img);
+    const sample = drawable => {
+      const c = document.createElement('canvas');
+      c.width = 32; c.height = 16;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'medium';
+      ctx.drawImage(drawable, 0.25, 0.5, 30.75, 15.25);
+      return ctx.getImageData(0, 0, c.width, c.height).data;
+    };
+    const actual = sample(img), original = sample(source);
+    mode.direct = actual.every((v, i) => v === original[i]);
+  } catch {
+    // Use the bounded native cache if probing this renderer is unavailable.
+  }
+}
+if (typeof document !== 'undefined' && typeof OffscreenCanvas !== 'undefined') checkDirectSampling();
+
+function touchImage(entry) {
+  if (entry.paint !== paint) {
+    entry.paint = paint;
+    nativeImages.delete(entry);
+    nativeImages.add(entry);
+  }
+  return entry;
+}
+
+function reservePixels(count) {
+  if (count > MAX_NATIVE_PIXELS) return false;
+  if (nativePixels + count <= MAX_NATIVE_PIXELS) return true;
+  for (const entry of nativeImages) {
+    if (entry.paint >= paint - 1) break;
+    releaseImage(entry);
+    if (nativePixels + count <= MAX_NATIVE_PIXELS) return true;
+  }
+  return false;
+}
+
+// Return the visible rectangle in source pixels with a border for filtering.
+function visibleSource(ctx, m, o, img) {
+  const inv = m.inverse(), w = ctx.canvas.width, h = ctx.canvas.height;
+  if (!Number.isFinite(inv.a) || !o.w || !o.h) return null;
+  const corners = [[0, 0], [w, 0], [0, h], [w, h]]
+    .map(([x, y]) => new DOMPoint(x, y).matrixTransform(inv));
+  const xs = corners.map(p => (p.x - o.x) * img.naturalWidth / o.w);
+  const ys = corners.map(p => (p.y - o.y) * img.naturalHeight / o.h);
+  return {
+    left: Math.max(0, Math.floor(Math.min(...xs)) - 8),
+    top: Math.max(0, Math.floor(Math.min(...ys)) - 8),
+    right: Math.min(img.naturalWidth, Math.ceil(Math.max(...xs)) + 8),
+    bottom: Math.min(img.naturalHeight, Math.ceil(Math.max(...ys)) + 8)
+  };
+}
+
+function imageForDraw(ctx, rec, o) {
+  if (typeof OffscreenCanvas === 'undefined') return null;
+  if (samplingMode.direct && !ctx.getContextAttributes?.().willReadFrequently) return null;
+  const img = rec.img, width = img.naturalWidth, height = img.naturalHeight;
+  if (failedImages.has(img)) return null;
+  // Scene objects and repaint strips draw synchronously. Protect the previous
+  // paint too so changing the order cannot evict images that are still visible.
+  if (!paintPending) {
+    paint++;
+    paintPending = true;
+    queueMicrotask(() => { paintPending = false; });
+  }
+  const entries = rec.rasters ??= new Set();
+  for (const entry of entries) if (entry.kind === 'full') return touchImage(entry);
+  const m = ctx.getTransform();
+  const scale = Math.max(Math.abs(o.w) * Math.hypot(m.a, m.b) / width,
+    Math.abs(o.h) * Math.hypot(m.c, m.d) / height);
+  if (!rec.reduced && scale > 1 && width * height <= MAX_NATIVE_PIXELS) return null;
+  rec.reduced = true;
+  // Halve only even dimensions and only while every screen pixel covers at
+  // least two source pixels along both axes. Never enlarge a thumbnail.
+  const half = ctx.imageSmoothingEnabled && scale < 0.5 && width * height > MAX_NATIVE_PIXELS / 4 &&
+    width % 2 === 0 && height % 2 === 0;
+  let kind = half ? 'half' : 'full', region;
+  let w = half ? width / 2 : width, h = half ? height / 2 : height;
+  for (const entry of entries) if (entry.kind === kind) return touchImage(entry);
+  if (!reservePixels(w * h)) {
+    const bounds = visibleSource(ctx, m, o, img);
+    if (!bounds || bounds.right <= bounds.left || bounds.bottom <= bounds.top) return null;
+    for (const entry of entries) {
+      const r = entry.region;
+      if (r && r.left <= bounds.left && r.right >= bounds.right &&
+          r.top <= bounds.top && r.bottom >= bounds.bottom) return touchImage(entry);
+    }
+    // Allow nearby pans to reuse the same native pixels.
+    const tile = 256;
+    region = {
+      left: Math.max(0, (Math.floor(bounds.left / tile) - 1) * tile),
+      top: Math.max(0, (Math.floor(bounds.top / tile) - 1) * tile),
+      right: Math.min(width, (Math.ceil(bounds.right / tile) + 1) * tile),
+      bottom: Math.min(height, (Math.ceil(bounds.bottom / tile) + 1) * tile)
+    };
+    w = region.right - region.left; h = region.bottom - region.top;
+    if (!reservePixels(w * h)) return null;
+    kind = 'region';
+  }
+  let source, reduced;
+  try {
+    source = new OffscreenCanvas(region ? w : width, region ? h : height);
+    const g = source.getContext('2d');
+    g.drawImage(img, region ? -region.left : 0, region ? -region.top : 0);
+    if (g.isContextLost?.()) throw new Error('Image canvas lost');
+    if (kind === 'half') {
+      reduced = new OffscreenCanvas(w, h);
+      const gc = reduced.getContext('2d');
+      gc.imageSmoothingQuality = 'medium';
+      gc.drawImage(source, 0, 0, w, h);
+      if (gc.isContextLost?.()) throw new Error('Thumbnail canvas lost');
+    }
+    const bitmap = (reduced || source).transferToImageBitmap();
+    const entry = { owner: entries, bitmap, paint, kind, region };
+    entries.add(entry); nativeImages.add(entry);
+    nativePixels += w * h;
+    return entry;
+  } catch {
+    failedImages.add(img);
+    return null;
+  } finally {
+    if (source) source.width = 0;
+    if (reduced) reduced.width = 0;
+  }
+}
+
 export function getImage(src, onload) {
   if (!src) return null;
   let rec = imgCache.get(src);
   if (!rec) {
     const img = new Image();
-    rec = { img, ready: false };
+    rec = { img, ready: false, raster: /^data:image\/(png|jpeg|webp|bmp|avif)[;,]/i.test(src) };
     imgCache.set(src, rec);
     img.onload = () => { rec.ready = true; onload && onload(); };
     img.onerror = () => { rec.error = true; };
     img.src = src;
   }
-  return rec.ready ? rec.img : null;
+  if (!rec.ready) return null;
+  if (rec.raster) sampleAtNativeScale(rec.img);
+  return rec.img;
 }
 
 /* =================================================================== *
@@ -1182,7 +1362,15 @@ export function drawImage(ctx, o, onload) {
     ctx.shadowColor = 'transparent';
   }
   if (img) {
-    ctx.drawImage(img, o.x, o.y, o.w, o.h);
+    const rec = imgCache.get(o.src);
+    if (rec.raster) ctx.imageSmoothingQuality = 'medium';
+    const entry = rec.raster && imageForDraw(ctx, rec, o);
+    if (entry?.region) {
+      const r = entry.region;
+      ctx.drawImage(entry.bitmap, -r.left, -r.top, img.naturalWidth, img.naturalHeight, o.x, o.y, o.w, o.h);
+    } else {
+      ctx.drawImage(entry?.bitmap || img, o.x, o.y, o.w, o.h);
+    }
   } else if (o.missing) {
     // The board points at a picture whose file is not there - most likely the
     // board travelled without the assets folder beside it. Say so, and hold the

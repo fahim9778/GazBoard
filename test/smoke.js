@@ -19252,6 +19252,269 @@ module.exports.run = async (win, app) => {
       `frames that slid: ${r.slid} of 25 (wanted at least 20); pixels a shade off from a full paint: ${r.during} of ${r.pixels} (largest ${r.duringWorst}); two full paints differ by ${r.noise}; ${JSON.stringify(r.info)} (wanted settleRan at least 1, slidAfter false); pictures in test/out/pan-slide-*.png when it fails`);
   }
 
+  /* ---- zoomed bitmap edges stay smooth when the canvas is reused ---- */
+  {
+    const r = await js(`const a = window.app, sf = a.surface;
+      a.newBoard(true);
+      const tile = document.createElement('canvas');
+      tile.width = 2; tile.height = 1;
+      const g = tile.getContext('2d');
+      g.fillStyle = 'black'; g.fillRect(0, 0, 1, 1);
+      g.fillStyle = 'white'; g.fillRect(1, 0, 1, 1);
+      const src = tile.toDataURL();
+      const { getImage } = await import('./js/core/render.js');
+      await new Promise(resolve => { if (getImage(src, resolve)) resolve(); });
+      a.store.add({ id: 'pan-bitmap', type: 'image', src, x: 4, y: 4, w: 2, h: 2 }, 'test');
+      sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 8;
+      const edge = canvas => {
+        const p = sf.cam.toScreen(5, 5);
+        const row = canvas.getContext('2d').getImageData(Math.round(p.x * sf.dpr) - 2, Math.round(p.y * sf.dpr), 4, 1).data;
+        return Array.from(row).filter((_, i) => i % 4 === 0);
+      };
+      const fresh = document.createElement('canvas');
+      fresh.width = sf.canvas.width; fresh.height = sf.canvas.height;
+      sf.drawScene(fresh.getContext('2d'));
+      const expected = edge(fresh);
+      const rebuild = () => sf._freezeScene(sf.freezeKey());
+      sf._snapshotScreen();
+      sf._ink = rebuild();
+      const snapshot = edge(sf._ink.canvas);
+      sf.cam.panBy(16 / sf.dpr, 0);
+      const slid = sf._slideFrozen();
+      const pan = edge(rebuild().canvas);
+      a.newBoard(true);
+      return { expected, snapshot, slid, pan };`);
+    const matches = row => row.every((value, i) => value === r.expected[i]);
+    check('zoomed bitmap keeps its interpolated edge after a screen snapshot and a pan',
+      r.expected.every(value => value > 0 && value < 255) && matches(r.snapshot) && r.slid && matches(r.pan),
+      JSON.stringify(r));
+  }
+
+  /* ---- shrinking a bitmap preserves fine detail when returning to the same zoom ---- */
+  {
+    const r = await js(`const { drawImage, getImage } = await import('app://board/js/core/render.js');
+      const src = document.createElement('canvas'); src.width = 512; src.height = 128;
+      const g = src.getContext('2d');
+      g.fillStyle = 'black'; g.fillRect(0, 0, src.width, src.height);
+      g.fillStyle = 'white';
+      for (let x = 0; x < src.width; x += 8) g.fillRect(x, 0, 2, src.height);
+      const image = { type: 'image', src: src.toDataURL(), x: 3, y: 3, w: 24, h: 6 };
+      await new Promise(resolve => { if (getImage(image.src, resolve)) resolve(); });
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const paint = zoom => {
+        const scale = (4 / 3) * zoom;
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        drawImage(ctx, image);
+      };
+      const sample = (x, y) => ctx.getImageData(x, y, 1, 1).data[0];
+      paint(1); const first = sample(12, 7);
+      paint(8); paint(1); const back = sample(12, 7);
+      paint(16); // one device pixel per source pixel
+      return { first, back, white: sample(72, 67), black: sample(74, 67) };`);
+    // Two white columns in each eight should average to a quarter of full brightness.
+    check('fine stripes return to the same average brightness after zoom and remain distinct at native size',
+      Math.abs(r.first - 64) <= 2 && r.first === r.back && r.white === 255 && r.black === 0, JSON.stringify(r));
+  }
+
+  // Canvas backends can round the same sampled color differently by one 8-bit level.
+  const bitmapChannelTolerance = 1;
+
+  /* ---- downsampling starts from the decoded source pixels ---- */
+  {
+    const r = await js(`const { drawImage, getImage } = await import('app://board/js/core/render.js');
+      const make = (w, h) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        return canvas.getContext('2d');
+      };
+      const pattern = make(129, 65);
+      for (let y = 0; y < 65; y++) for (let x = 0; x < 129; x++) {
+        pattern.fillStyle = (x + 2 * y) % 5 < 2 ? '#fff' : '#000';
+        pattern.fillRect(x, y, 1, 1);
+      }
+      const src = pattern.canvas.toDataURL();
+      await new Promise(resolve => { if (getImage(src, resolve)) resolve(); });
+      const native = make(129, 65);
+      native.drawImage(getImage(src), 0, 0);
+      const actual = make(64, 40), expected = make(64, 40);
+      const o = { type: 'image', src, x: 2.25, y: 3.5, w: 51.5, h: 26 };
+      drawImage(actual, o);
+      expected.imageSmoothingQuality = 'medium';
+      expected.drawImage(native.canvas, o.x, o.y, o.w, o.h);
+      const pixels = g => g.getImageData(0, 0, 64, 40).data;
+      const a = pixels(actual), b = pixels(expected);
+      return a.reduce((worst, v, i) => Math.max(worst, Math.abs(v - b[i])), 0);`);
+    check('a reduced odd-sized bitmap matches one draw from native pixels',
+      r <= bitmapChannelTolerance, 'max channel error: ' + r);
+  }
+
+  /* ---- a mildly reduced raster keeps its pixels when connector handles appear ---- */
+  {
+    const r = await js(`const { drawImage, getImage } = await import('app://board/js/core/render.js');
+      const make = (w, h) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        return c.getContext('2d');
+      };
+      const source = make(129, 65), colors = source.createImageData(129, 65);
+      for (let i = 0; i < colors.data.length; i += 4) {
+        const pixel = i / 4;
+        colors.data.set([pixel % 251, Math.floor(pixel / 5) % 239, pixel % 157, 255], i);
+      }
+      source.putImageData(colors, 0, 0);
+      const src = source.canvas.toDataURL();
+      await new Promise(resolve => { if (getImage(src, resolve)) resolve(); });
+      const board = make(120, 80), reference = make(120, 80), paper = make(120, 80);
+      paper.fillStyle = '#fff'; paper.fillRect(0, 0, 120, 80);
+      board.drawImage(paper.canvas, 0, 0);
+      drawImage(board, { type: 'image', src, x: 12, y: 14, w: 91, h: 46 });
+      const overlay = Object.create(window.app.interaction);
+      overlay.action = null;
+      overlay.ruler = { visible: false };
+      overlay.arrowDots = () => ({ dots: { n: { x: 58, y: 6 }, s: { x: 58, y: 71 } } });
+      overlay.drawOverlay(board, { cam: { toScreen: (x, y) => ({ x, y }) } });
+      reference.imageSmoothingQuality = 'medium';
+      reference.drawImage(source.canvas, 12, 14, 91, 46);
+      const pixels = g => g.getImageData(12, 14, 91, 46).data;
+      const a = pixels(board), b = pixels(reference);
+      const dot = board.getImageData(58, 1, 1, 1).data;
+      const maxError = a.reduce((worst, v, i) => Math.max(worst, Math.abs(v - b[i])), 0);
+      return { maxError, blueOutline: dot[2] > dot[0] };`);
+    check('a reduced bitmap still matches the original when its connector handles are visible',
+      r.maxError <= bitmapChannelTolerance && r.blueOutline, JSON.stringify(r));
+  }
+
+  /* ---- switching boards releases native image pixels ---- */
+  {
+    const r = await js(`const { drawImage, getImage } = await import('app://board/js/core/render.js');
+      const source = document.createElement('canvas');
+      const g = source.getContext('2d');
+      g.fillStyle = '#164571'; g.fillRect(0, 0, source.width, source.height);
+      const src = source.toDataURL(), image = { src, x: 0, y: 0, w: 20, h: 10 };
+      const load = () => new Promise(resolve => { if (getImage(src, resolve)) resolve(); });
+      await load();
+      const element = getImage(src);
+      const ctx = document.createElement('canvas').getContext('2d');
+      let drawn;
+      const paint = ctx.drawImage.bind(ctx);
+      ctx.drawImage = (picture, ...args) => { drawn = picture; paint(picture, ...args); };
+      drawImage(ctx, image);
+      const first = drawn;
+      const stableSource = getImage(src) === element && element instanceof HTMLImageElement;
+      window.app.newBoard(true);
+      const released = !(first instanceof ImageBitmap) || first.width === 0;
+      await load();
+      ctx.clearRect(0, 0, 20, 10);
+      drawImage(ctx, image);
+      return { stableSource, released, pixel: Array.from(ctx.getImageData(10, 5, 1, 1).data) };`);
+    check('a new board releases cached bitmaps and the source can still be drawn',
+      r.stableSource && r.released && r.pixel.join(',') === '22,69,113,255', JSON.stringify(r));
+  }
+
+  /* ---- a visible working set larger than the native bitmap cache ---- */
+  {
+    const r = await js(`const { resetImageSampling, drawImage, getImage } = await import('app://board/js/core/render.js');
+      const ctx = (width, height) => {
+        const c = document.createElement('canvas'); c.width = width; c.height = height;
+        return c.getContext('2d');
+      };
+      const images = [];
+      const tile = ctx(17, 13);
+      for (let i = 0; i < 4; i++) {
+        const g = i === 3 ? ctx(6000, 4000) : ctx(3840, 2160);
+        tile.clearRect(0, 0, 17, 13);
+        tile.fillStyle = ['#186bdb', '#7616db', '#b91325', 'rgba(22,131,83,.57)'][i];
+        tile.fillRect(0, 0, 17, 13); tile.fillStyle = '#fff'; tile.fillRect(2, 1, 5, 10);
+        g.fillStyle = g.createPattern(tile.canvas, 'repeat'); g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+        const src = g.canvas.toDataURL();
+        await new Promise(done => { if (getImage(src, done)) done(); });
+        images.push({ source: g.canvas, o: { src, x: i * 124 + 0.25, y: 2.5, w: 119.75, h: 70.25 } });
+      }
+      const actual = ctx(500, 82), wanted = ctx(500, 82);
+      wanted.imageSmoothingQuality = 'medium';
+      const read = g => {
+        const c = ctx(500, 82); c.drawImage(g.canvas, 0, 0);
+        return c.getImageData(0, 0, 500, 82).data;
+      };
+      const allocations = [];
+      const OriginalCanvas = window.OffscreenCanvas;
+      let created = 0, panMaxError = 0, enlargedMaxError = 0;
+      resetImageSampling();
+      try {
+        window.OffscreenCanvas = class extends OriginalCanvas {
+          constructor(...args) { super(...args); created++; }
+        };
+        for (let pass = 0; pass < 4; pass++) {
+          await new Promise(done => requestAnimationFrame(done));
+          const before = created;
+          for (const g of [actual, wanted]) {
+            g.resetTransform(); g.fillStyle = '#5b3142'; g.fillRect(0, 0, 500, 82);
+            g.translate(pass * 0.25, pass * 0.5);
+          }
+          const ordered = pass % 2 ? [...images].reverse() : images;
+          for (const {source, o} of ordered) wanted.drawImage(source, o.x, o.y, o.w, o.h);
+          for (const {o} of ordered) drawImage(actual, o);
+          allocations.push(created - before);
+          const pixels = read(actual), reference = read(wanted);
+          for (let i = 0; i < pixels.length; i++) {
+            panMaxError = Math.max(panMaxError, Math.abs(pixels[i] - reference[i]));
+          }
+        }
+        // Zoom back in on the same translucent photo. At these sizes the old
+        // thumbnail is too small and the whole native photo exceeds the budget.
+        const photo = images[3];
+        for (const scale of [0.25, 0.875, 1.25]) {
+          const o = { ...photo.o, x: -127.75, y: -61.5,
+            w: photo.source.width * scale, h: photo.source.height * scale };
+          for (const g of [actual, wanted]) {
+            g.resetTransform(); g.fillStyle = '#5b3142'; g.fillRect(0, 0, 500, 82);
+          }
+          drawImage(actual, o); wanted.drawImage(photo.source, o.x, o.y, o.w, o.h);
+          const pixels = read(actual), reference = read(wanted);
+          for (let i = 0; i < pixels.length; i++) {
+            enlargedMaxError = Math.max(enlargedMaxError, Math.abs(pixels[i] - reference[i]));
+          }
+        }
+      } finally {
+        window.OffscreenCanvas = OriginalCanvas;
+        resetImageSampling();
+        for (const {source} of images) source.width = 0;
+      }
+      return { allocations, panMaxError, enlargedMaxError };`);
+    check('three visible 4K screenshots and a 24 MP photo match their source while panning without rebuilding canvases',
+      r.allocations.slice(1).every(n => n === 0) && r.panMaxError <= bitmapChannelTolerance, JSON.stringify(r));
+    check('enlarging a 24 MP photo discards the thumbnail and samples the source again',
+      r.enlargedMaxError <= 1, JSON.stringify(r));
+  }
+
+  /* ---- a frozen frame keeps its device pixels at fractional display scales ---- */
+  {
+    const r = await js(`const a = window.app, sf = a.surface;
+      a.newBoard(true);
+      const greeting = sf.greeting;
+      try {
+        sf.greeting = null;
+        sf.width = 257; sf.height = 101; sf.dpr = 4 / 3;
+        sf.canvas.width = Math.round(sf.width * sf.dpr); sf.canvas.height = Math.round(sf.height * sf.dpr);
+        sf._ink = sf._freezeScene(sf.freezeKey());
+        const src = sf._ink.canvas, g = src.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        for (let x = 0; x < src.width; x++) {
+          g.fillStyle = x % 2 ? 'white' : 'black';
+          g.fillRect(x, 0, 1, src.height);
+        }
+        sf.draw();
+        const row = sf.ctx.getImageData(0, 10, src.width, 1).data;
+        let changed = 0;
+        for (let x = 0; x < src.width; x++) if (row[4 * x] !== (x % 2 ? 255 : 0)) changed++;
+        return { changed, width: src.width };
+      } finally {
+        sf.greeting = greeting;
+        sf.resize(true); sf.repaintAll();
+      }`);
+    check('a cached board copies every device pixel at 133% display scale', r.width === 343 && r.changed === 0, JSON.stringify(r));
+  }
+
   /* ---- Shift held while inking draws a straight line, as in Microsoft Whiteboard ---- */
   {
     const setup = await js(`const a = window.app; a.toast = () => {}; a.newBoard(true); a.settings.inkToShape = false;

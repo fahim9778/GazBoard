@@ -22,7 +22,7 @@ import { uid, debounce, clamp, unionBox } from './core/util.js';
 const plainBoardId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 import { pageRects, stripBounds, pageIndexForBox, nearestPageIndex, offsetIntoRect, PAGE_GAP, todayStamp } from './core/pages.js';
 import { isNewer } from './core/version.js';
-import { emojiAspect, forgetEmojiMetrics, setDarkBoard, setPageColor } from './core/render.js';
+import { resetImageSampling, emojiAspect, forgetEmojiMetrics, setDarkBoard, setPageColor } from './core/render.js';
 import { objectRuns, runsToHtml, htmlToRuns, normalizeRuns, AUTO_INK } from './core/richtext.js';
 import { folderOf, folderPath, folderList, createFolder, renameFolder, moveBoard, catalogueOf, mergeCatalogue } from './core/folders.js';
 import * as Recent from './core/recent.js';
@@ -247,6 +247,10 @@ class App {
     // colour rather than a white flash that corrects itself a moment later.
     this.applyTheme();
     this.surface = new Surface(document.getElementById('c'), this.store, { lowLatency: !!this.settings.lowLatencyInk });
+    this.surface.canvas.addEventListener('contextrestored', () => {
+      resetImageSampling(true);
+      this.surface.repaintAll();
+    });
     this.pageStrip = new PageStrip(this);
     this.surface.showGroupOutlines = this.settings.showGroupOutlines !== false;
     this.surface.showQuote = this.settings.stoicQuotes !== false;
@@ -506,7 +510,8 @@ class App {
       }, wait);
     };
 
-    this.store.subscribe(() => {
+    this.store.subscribe(reason => {
+      if (reason === 'load') resetImageSampling();
       this.surface.invalidate();
       this.syncUI();
       if (!this.settings.autosave) return;

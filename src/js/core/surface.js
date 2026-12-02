@@ -192,7 +192,6 @@ export class Surface {
     const g = c.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, bw, bh);
-    g.imageSmoothingEnabled = false;
     g.drawImage(src, dx, dy);
     // the strips that came into view, in CSS pixels, painted from the board itself
     const w = this.width, h = this.height, sx = dx / d, sy = dy / d;
@@ -633,6 +632,12 @@ export class Surface {
     ctx.restore();
   }
 
+  _blitFrozen(ctx) {
+    // Both canvases already have the same rounded device-pixel dimensions.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this._ink.canvas, 0, 0);
+  }
+
   /** Paint the scene into an offscreen buffer we can blit while inking. */
   _freezeScene(key) {
     const bw = Math.max(1, Math.round(this.width * this.dpr));
@@ -754,7 +759,6 @@ export class Surface {
     const g = to.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, to.width, to.height);
-    g.imageSmoothingEnabled = false;
     g.drawImage(from, 0, 0);
   }
 
@@ -1037,8 +1041,7 @@ export class Surface {
           if (this._ink && this._ink.slid && this._ink.key === this.freezeKey()) { this._keepShown(this._ink); this._ink = null; this.invalidate(); }
         }, 300);
       }
-      this.screenTransform();
-      ctx.drawImage(this._ink.canvas, 0, 0, w, h);
+      this._blitFrozen(ctx);
       if (this.ghosts.length) this._drawGhosts(ctx);
       if (this.wet) this._drawWet(ctx);
     } else if (this._bandOnly && this._band && this._painted && !this.showsGreeting() && !this._fades.size) {
@@ -1069,13 +1072,11 @@ export class Surface {
        * store and moves the revision. If the key still matches, the copy is
        * this board, and blitting it is the same picture as painting it.
        */
-      this.screenTransform();
-      ctx.drawImage(this._ink.canvas, 0, 0, w, h);
+      this._blitFrozen(ctx);
       this._painted = true;
     } else if (this._slideFrozen()) {
       // a pan: the copy slid along and the new strip painted - see _slideFrozen()
-      this.screenTransform();
-      ctx.drawImage(this._ink.canvas, 0, 0, w, h);
+      this._blitFrozen(ctx);
       this._painted = true;
       clearTimeout(this._slideSettle);
       this._slideSettle = setTimeout(() => {
