@@ -19252,6 +19252,72 @@ module.exports.run = async (win, app) => {
       `frames that slid: ${r.slid} of 25 (wanted at least 20); pixels a shade off from a full paint: ${r.during} of ${r.pixels} (largest ${r.duringWorst}); two full paints differ by ${r.noise}; ${JSON.stringify(r.info)} (wanted settleRan at least 1, slidAfter false); pictures in test/out/pan-slide-*.png when it fails`);
   }
 
+  /* ---- zoomed bitmap edges stay smooth when the canvas is reused ---- */
+  {
+    const r = await js(`const a = window.app, sf = a.surface;
+      a.newBoard(true);
+      const tile = document.createElement('canvas');
+      tile.width = 2; tile.height = 1;
+      const g = tile.getContext('2d');
+      g.fillStyle = 'black'; g.fillRect(0, 0, 1, 1);
+      g.fillStyle = 'white'; g.fillRect(1, 0, 1, 1);
+      const src = tile.toDataURL();
+      const { getImage } = await import('./js/core/render.js');
+      await new Promise(resolve => { if (getImage(src, resolve)) resolve(); });
+      a.store.add({ id: 'pan-bitmap', type: 'image', src, x: 4, y: 4, w: 2, h: 2 }, 'test');
+      sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 8;
+      const edge = canvas => {
+        const p = sf.cam.toScreen(5, 5);
+        const row = canvas.getContext('2d').getImageData(Math.round(p.x * sf.dpr) - 2, Math.round(p.y * sf.dpr), 4, 1).data;
+        return Array.from(row).filter((_, i) => i % 4 === 0);
+      };
+      const fresh = document.createElement('canvas');
+      fresh.width = sf.canvas.width; fresh.height = sf.canvas.height;
+      sf.drawScene(fresh.getContext('2d'));
+      const expected = edge(fresh);
+      const rebuild = () => sf._freezeScene(sf.freezeKey());
+      sf._snapshotScreen();
+      sf._ink = rebuild();
+      const snapshot = edge(sf._ink.canvas);
+      sf.cam.panBy(16 / sf.dpr, 0);
+      const slid = sf._slideFrozen();
+      const pan = edge(rebuild().canvas);
+      a.newBoard(true);
+      return { expected, snapshot, slid, pan };`);
+    const matches = row => row.every((value, i) => value === r.expected[i]);
+    check('zoomed bitmap keeps its interpolated edge after a screen snapshot and a pan',
+      r.expected.every(value => value > 0 && value < 255) && matches(r.snapshot) && r.slid && matches(r.pan),
+      JSON.stringify(r));
+  }
+
+  /* ---- a frozen frame keeps its device pixels at fractional display scales ---- */
+  {
+    const r = await js(`const a = window.app, sf = a.surface;
+      a.newBoard(true);
+      const greeting = sf.greeting;
+      try {
+        sf.greeting = null;
+        sf.width = 257; sf.height = 101; sf.dpr = 4 / 3;
+        sf.canvas.width = Math.round(sf.width * sf.dpr); sf.canvas.height = Math.round(sf.height * sf.dpr);
+        sf._ink = sf._freezeScene(sf.freezeKey());
+        const src = sf._ink.canvas, g = src.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        for (let x = 0; x < src.width; x++) {
+          g.fillStyle = x % 2 ? 'white' : 'black';
+          g.fillRect(x, 0, 1, src.height);
+        }
+        sf.draw();
+        const row = sf.ctx.getImageData(0, 10, src.width, 1).data;
+        let changed = 0;
+        for (let x = 0; x < src.width; x++) if (row[4 * x] !== (x % 2 ? 255 : 0)) changed++;
+        return { changed, width: src.width };
+      } finally {
+        sf.greeting = greeting;
+        sf.resize(true); sf.repaintAll();
+      }`);
+    check('a cached board copies every device pixel at 133% display scale', r.width === 343 && r.changed === 0, JSON.stringify(r));
+  }
+
   /* ---- Shift held while inking draws a straight line, as in Microsoft Whiteboard ---- */
   {
     const setup = await js(`const a = window.app; a.toast = () => {}; a.newBoard(true); a.settings.inkToShape = false;
