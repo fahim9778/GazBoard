@@ -16002,7 +16002,7 @@ module.exports.run = async (win, app) => {
     greet.darkColour === '#f3f2f1' && greet.lightColour === '#201f1e',
     `dark board: ${greet.darkColour} (wanted #f3f2f1), light board: ${greet.lightColour} (wanted #201f1e)`);
 
-  /* ---- a Stoic quote under the greeting: the board's own, for good ---- */
+  /* ---- a short line under the greeting: the board's own, for good ---- */
   const stoic = await js(`
     const a = window.app, it = a.interaction, sf = a.surface, s = a.settings;
     const Q = await import('app://board/js/core/quotes.js');
@@ -16012,9 +16012,10 @@ module.exports.run = async (win, app) => {
     sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1;
     const frame = () => { sf.invalidate(); sf.draw(); return sf._quoteDrawn; };
     r.list = { n: Q.QUOTES.length, first: Q.FIRST_BATCH,
-      idsInOrder: Q.QUOTES.every((q, i) => q.id === i + 1),
+      idsInOrder: Q.QUOTES.every((q, i) => q.id === Q.RETIRED + 1 + i),
       unique: new Set(Q.QUOTES.map((q) => q.text)).size,
-      complete: Q.QUOTES.every((q) => q.text && q.by && q.ref),
+      complete: Q.QUOTES.every((q) => q.text && (q.by === undefined || (typeof q.by === 'string' && q.by.length > 1))),
+      sourced: Q.QUOTES.filter((q) => q.by).length,
       longest: Math.max(...Q.QUOTES.map((q) => q.text.length)) };
     r.newId = a.store.doc.quote;
     r.shown = frame();
@@ -16032,8 +16033,8 @@ module.exports.run = async (win, app) => {
     a.store.load({ id: 'b_classroom_2024', name: 'Old', objects: [] });
     r.oldAgain = frame()?.id;
     // quotes added in a later version change nothing for boards already made
-    Q.QUOTES.push({ id: Q.QUOTES.length + 1, text: 'A quote from a later version.', by: 'Test', ref: '1' },
-                  { id: Q.QUOTES.length + 2, text: 'And another.', by: 'Test', ref: '2' });
+    const last = Q.QUOTES[Q.QUOTES.length - 1].id;
+    Q.QUOTES.push({ id: last + 1, text: 'A line from a later version.' }, { id: last + 2, text: 'And another.' });
     r.oldAfterMore = Q.quoteFor({ id: 'b_classroom_2024' }).id;
     r.newAfterMore = Q.quoteFor(saved).id;
     r.otherOld = [Q.quoteFor({ id: 'b_old_board' }).id, Q.quoteFor({ id: 'x' }).id];
@@ -16042,6 +16043,14 @@ module.exports.run = async (win, app) => {
     r.unknownId = Q.quoteFor({ id: 'b_classroom_2024', quote: 999999 })?.id;
     r.junkId = Q.quoteFor({ id: 'b_classroom_2024', quote: 'drop table' })?.id;
     r.junkStored = (a.store.load({ id: 'b_j', name: 'J', objects: [], quote: 'x<1>' }), a.store.doc.quote);
+    // a board that stored one of the retired Stoic quotes gets a light line of its own, the same every time
+    r.retired = [Q.quoteFor({ id: 'b_a', quote: 7 })?.id, Q.quoteFor({ id: 'b_b', quote: 7 })?.id, Q.quoteFor({ id: 'b_c', quote: 118 })?.id];
+    a.store.load({ id: 'b_stoic', name: 'S', objects: [], quote: 7 });
+    r.retiredShown = frame();
+    r.retiredKept = a.store.doc.quote;
+    // one of GazBoard's own lines: no source, so no line underneath it
+    a.store.load({ id: 'b_own', name: 'O', objects: [], quote: 169 });
+    r.ownShown = frame();
 
     // gone the moment the pen touches down, with the greeting
     a.newBoard(true); a.setTool('pen'); s.inkWithMouse = 'yes';
@@ -16073,11 +16082,11 @@ module.exports.run = async (win, app) => {
     s.inkWithMouse = inkWas; a.setTool('select'); a.newBoard(true);
     return r;
   `);
-  check('the quotes: 118 in the first batch, ids 1, 2, 3… in order, none repeated, each with its author and where it is from',
-    stoic.list.n === 118 && stoic.list.first === 118 && stoic.list.idsInOrder && stoic.list.unique === 118 &&
-    stoic.list.complete && stoic.list.longest <= 160,
+  check('the lines: 75 in the first batch, ids 119, 120, 121… in order, none repeated, short, each with its source or none at all',
+    stoic.list.n === 75 && stoic.list.first === 75 && stoic.list.idsInOrder && stoic.list.unique === 75 &&
+    stoic.list.complete && stoic.list.sourced === 50 && stoic.list.longest <= 110,
     JSON.stringify(stoic.list));
-  check('an empty board shows its Stoic quote under Happy Inking, smaller, in italics',
+  check('an empty board shows its line under Happy Inking, smaller, in italics',
     !!stoic.shown && !!stoic.greeting && stoic.shown.id === stoic.expected && /^italic /.test(stoic.shown.font) &&
     stoic.shown.size < stoic.greeting.size && stoic.shown.top > stoic.greeting.y,
     stoic.shown ? `quote #${stoic.shown.id} "${stoic.shown.text.slice(0, 50)}…" ${stoic.shown.by}; ${stoic.shown.size}px under a ` +
@@ -16087,16 +16096,25 @@ module.exports.run = async (win, app) => {
     Number.isInteger(stoic.newId) && stoic.savedId === stoic.newId && stoic.reopened === stoic.newId,
     `picked ${stoic.newId}, written to the file as ${stoic.savedId}, shown after opening again: ${stoic.reopened}`);
   check('a board from before quotes gets one from its own id, the same every time, and is not given a random one',
-    stoic.oldStored === undefined && stoic.oldShown === 37 && stoic.oldAgain === 37,
-    `stored: ${stoic.oldStored} (must stay undefined), shown: ${stoic.oldShown} then ${stoic.oldAgain} (wanted 37 both times for b_classroom_2024)`);
+    stoic.oldStored === undefined && stoic.oldShown === 171 && stoic.oldAgain === 171,
+    `stored: ${stoic.oldStored} (must stay undefined), shown: ${stoic.oldShown} then ${stoic.oldAgain} (wanted 171 both times for b_classroom_2024)`);
   check('adding quotes in a later version never changes the quote of a board already made',
-    stoic.oldAfterMore === 37 && stoic.newAfterMore === stoic.newId &&
-    stoic.otherOld[0] === 23 && stoic.otherOld[1] === 110,
-    `old board: ${stoic.oldAfterMore} (wanted 37); new board: ${stoic.newAfterMore} (wanted ${stoic.newId}); ` +
-    `two more old boards: ${stoic.otherOld.join(', ')} (wanted 23, 110)`);
+    stoic.oldAfterMore === 171 && stoic.newAfterMore === stoic.newId &&
+    stoic.otherOld[0] === 180 && stoic.otherOld[1] === 164,
+    `old board: ${stoic.oldAfterMore} (wanted 171); new board: ${stoic.newAfterMore} (wanted ${stoic.newId}); ` +
+    `two more old boards: ${stoic.otherOld.join(', ')} (wanted 180, 164)`);
   check('a quote id from a newer version, or junk in the file, still gives the board a quote and is not kept',
-    stoic.unknownId === 37 && stoic.junkId === 37 && stoic.junkStored === undefined,
-    `unknown id → ${stoic.unknownId}, junk → ${stoic.junkId} (both wanted 37); junk kept in the board: ${JSON.stringify(stoic.junkStored)}`);
+    stoic.unknownId === 171 && stoic.junkId === 171 && stoic.junkStored === undefined,
+    `unknown id → ${stoic.unknownId}, junk → ${stoic.junkId} (both wanted 171); junk kept in the board: ${JSON.stringify(stoic.junkStored)}`);
+  check('a board that kept one of the old Stoic quotes now shows a light line, always the same one, with its source',
+    stoic.retired[0] === 125 && stoic.retired[1] === 125 && stoic.retired[2] === 161 && !!stoic.retiredShown && stoic.retiredShown.id === 125 &&
+      stoic.retiredShown.by === '\u2014 Up' && stoic.retiredKept === 7,
+    `Stoic #7 → ${stoic.retired[0]} and ${stoic.retired[1]} on two boards (wanted 125), #118 → ${stoic.retired[2]} (wanted 161); shown ${stoic.retiredShown && stoic.retiredShown.id} ` +
+      `"${stoic.retiredShown && stoic.retiredShown.text}" ${JSON.stringify(stoic.retiredShown && { by: stoic.retiredShown.by, top: Math.round(stoic.retiredShown.top), bottom: Math.round(stoic.retiredShown.bottom), lines: stoic.retiredShown.lines.length, size: stoic.retiredShown.size })}; id kept in the board: ${stoic.retiredKept} (wanted 7, untouched)`);
+  check("one of GazBoard's own lines shows on its own, with no source line under it",
+    !!stoic.ownShown && stoic.ownShown.id === 169 && stoic.ownShown.by === '' &&
+      stoic.ownShown.bottom - stoic.ownShown.top <= stoic.ownShown.lines.length * (stoic.ownShown.size * 1.4 + 1),
+    JSON.stringify(stoic.ownShown && { id: stoic.ownShown.id, text: stoic.ownShown.text, by: stoic.ownShown.by, top: Math.round(stoic.ownShown.top), bottom: Math.round(stoic.ownShown.bottom), lines: stoic.ownShown.lines.length, size: stoic.ownShown.size }));
   check('the quote goes the moment the pen touches down, and comes back on undo',
     stoic.whileInking === null && stoic.afterStroke === null && stoic.afterUndo === true,
     `while inking: ${stoic.whileInking ? 'still drawn' : 'gone'}; after the stroke: ${stoic.afterStroke ? 'still drawn' : 'gone'}; after undo: ${stoic.afterUndo ? 'back' : 'missing'}`);
@@ -16118,7 +16136,7 @@ module.exports.run = async (win, app) => {
       phoneQuote.push(await js(`
         const a = window.app, sf = a.surface;
         a.newBoard(true);
-        a.store.doc.quote = 18;          // one of the longest, so there is something to wrap
+        a.store.doc.quote = 140;         // the longest line, so there is something to wrap
         sf.resize?.(); sf.invalidate(); sf.draw();
         const q = sf._quoteDrawn;
         return { w: sf.width, h: sf.height, q: q && { lines: q.lines.length, widest: Math.round(q.widest), size: q.size, bottom: Math.round(q.bottom), top: Math.round(q.top) } };
@@ -22058,13 +22076,23 @@ module.exports.run = async (win, app) => {
       const a = window.app, st = a.store, it = a.interaction;
       const id = st.doc.id;
       clearTimeout(a._saveTimer);
+      // A save that started earlier and is still going would make the next one queue behind it, so it
+      // would start AFTER the stroke below - and then rightly call the board saved. Let it finish first,
+      // and only add the stroke once the save being tested has really begun.
+      try { await a._persistInFlight; } catch { /* failed saves say so themselves */ }
+      const realExt = a.externaliseAssets;
+      let started = 0;
+      a.externaliseAssets = function (...x) { started++; return realExt.apply(this, x); };
+      const whenStarted = async () => { for (let i = 0; i < 400 && !started; i++) await new Promise((r) => setTimeout(r, 0)); return started; };
       // (1) a stroke added while the save is still working
-      let n = 0;
       const saving = a.runSave();
-      for (let i = 0; i < 200 && !n; i++) { await new Promise((r) => setTimeout(r, 0)); n++; }
+      const began1 = await whenStarted();
+      await new Promise((r) => setTimeout(r, 0));
+      const revBefore1 = st.rev;
       st.add({ id: 'g-late', type: 'stroke', tool: 'pen', color: '#c50f1f', width: 4, effect: 'none', rotation: 0, points: [{ x: 5, y: 5, p: .5 }, { x: 25, y: 25, p: .5 }], bbox: { x: 5, y: 5, w: 20, h: 20 } });
       await saving;
       const notCalledSaved = a._unsaved === true;
+      const revMoved1 = st.rev !== revBefore1;
       clearTimeout(a._saveTimer);
       await a.runSave();
       const late = (await window.board.boards.load(id)).objects.some((o) => o.id === 'g-late');
@@ -22075,12 +22103,16 @@ module.exports.run = async (win, app) => {
       const x0 = target.points[0].x;
       const snap = st.snapshot(['gs0']);
       const { translateObject } = await import('app://board/js/core/transform.js');
+      try { await a._persistInFlight; } catch { /* as above */ }
+      started = 0;
       const saving2 = a.runSave();
+      const began2 = await whenStarted();
       await new Promise((r) => setTimeout(r, 0));
       it.action = { type: 'move', snap };              // somebody is dragging
       translateObject(target, 500, 0);                 // ...and it has moved, on screen only
       await saving2;
       const notCalledSaved2 = a._unsaved === true;
+      a.externaliseAssets = realExt;
       st.restoreSnapshot(snap);                        // the drag is abandoned
       it.action = null;
       clearTimeout(a._saveTimer);
@@ -22103,10 +22135,10 @@ module.exports.run = async (win, app) => {
       await new Promise((r) => setTimeout(r, 2500));
       if (a.saveBeforeLeaving) await a.saveBeforeLeaving();
       const resurrected = !!(await window.board.boards.load(doomed));
-      return { notCalledSaved, late, thenSaved, notCalledSaved2, putBack: after && after.points[0].x === x0, x0, xOnDisk: after && after.points[0].x, finalSaved, resurrected };
+      return { began1, revMoved1, began2, notCalledSaved, late, thenSaved, notCalledSaved2, putBack: after && after.points[0].x === x0, x0, xOnDisk: after && after.points[0].x, finalSaved, resurrected };
     `);
     check('a board that changes while it is being saved is not called saved, and the next save writes the change',
-      moved.notCalledSaved && moved.late && moved.thenSaved, JSON.stringify(moved));
+      moved.began1 > 0 && moved.revMoved1 && moved.notCalledSaved && moved.late && moved.thenSaved, JSON.stringify(moved));
     check('a drag let go of during a save leaves the file with everything back where it was',
       moved.notCalledSaved2 && moved.putBack && moved.finalSaved, JSON.stringify(moved));
     check('a board deleted while it is being saved stays deleted', moved.resurrected === false, JSON.stringify(moved));

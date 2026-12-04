@@ -1369,7 +1369,7 @@ export function createPanels(app) {
             app.surface.showGroupOutlines = v;
             app.surface.invalidate();
           }), t('A faint dashed ring round each group, so a finished drawing shows which parts are tied together. The group you are touching is drawn more clearly. Locked objects always show their dotted outline.')),
-          row(t('Stoic quote on empty boards'), mkToggle(() => s.stoicQuotes !== false, (v) => {
+          row(t('A short line on empty boards'), mkToggle(() => s.stoicQuotes !== false, (v) => {
             s.stoicQuotes = v;
             app.surface.showQuote = v;
           }), t('A short line from Marcus Aurelius, Epictetus or Seneca under Happy Inking, until you start drawing. Each board keeps its own. It is not part of the board, so it never appears in a picture, a PDF or a print.')),

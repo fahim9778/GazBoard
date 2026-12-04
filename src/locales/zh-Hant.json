@@ -1214,7 +1214,7 @@
  "Replay": "重播",
  "Backup": "備份",
  "One ZIP file with every board, its pictures and its folders. Keep it somewhere safe; Restore adds its boards back and never replaces one you have.": "一個 ZIP 檔案，包含每個白板及其圖片和資料夾。請妥善保存；還原時會把白板加回來，絕不會取代你已有的白板。",
- "Stoic quote on empty boards": "空白板上的斯多葛名言",
+ "A short line on empty boards": "空白板上顯示一句話",
  "A short line from Marcus Aurelius, Epictetus or Seneca under Happy Inking, until you start drawing. Each board keeps its own. It is not part of the board, so it never appears in a picture, a PDF or a print.": "在「Happy Inking」下方顯示一句馬可·奧理略、愛比克泰德或塞內卡的短句，直到你開始書寫。每個白板都有自己的一句。它不屬於白板內容，所以永遠不會出現在圖片、PDF 或列印中。",
  "Back up all my boards…": "備份我的所有白板…",
  "Restore from a backup…": "從備份還原…",

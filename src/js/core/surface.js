@@ -1360,7 +1360,8 @@ export class Surface {
     const top = h / 2 + greetSize * 0.75 + 10;
     // clear of the toolbar along the bottom
     const room = h - top - (h > 520 ? 90 : 60);
-    const by = '\u2014 ' + q.by + ', ' + q.ref;
+    // GazBoard's own lines have no author; a line that has one gets it underneath
+    const by = q.by ? '\u2014 ' + q.by + (q.ref ? ', ' + q.ref : '') : '';
     let fit = null;
     ctx.save();
     ctx.direction = 'ltr';
@@ -1368,7 +1369,7 @@ export class Surface {
       ctx.font = `italic 400 ${qs}px ${faceOf('serif')}`;
       const lines = wrapText(ctx, q.text, maxW);
       const lh = Math.round(qs * 1.4), bs = Math.max(11, Math.round(qs * 0.82));
-      const tall = lines.length * lh + 6 + bs * 1.4;
+      const tall = lines.length * lh + (by ? 6 + bs * 1.4 : 0);
       if (tall <= room) { fit = { qs, lines, lh, bs, tall }; break; }
     }
     if (!fit) { ctx.restore(); return; }
@@ -1386,10 +1387,12 @@ export class Surface {
       widest = Math.max(widest, ctx.measureText(line).width);
     });
     const byY = top + fit.lines.length * fit.lh + 6;
-    ctx.font = byFont;
-    ctx.globalAlpha = 0.2;
-    ctx.fillText(by, x, byY);
-    widest = Math.max(widest, ctx.measureText(by).width);
+    if (by) {
+      ctx.font = byFont;
+      ctx.globalAlpha = 0.2;
+      ctx.fillText(by, x, byY);
+      widest = Math.max(widest, ctx.measureText(by).width);
+    }
     ctx.restore();
     this._quoteDrawn = { id: q.id, text: q.text, by, lines: fit.lines, size: fit.qs, font, x, top,
       bottom: top + fit.tall, maxW, widest };
