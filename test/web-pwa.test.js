@@ -719,6 +719,62 @@ async function runTests() {
     check('version comparison test failed', false, e.message);
   }
 
+  /*
+   * The self-rescue (js/sw-rescue.js): an old web copy, whose own update button
+   * cannot switch versions (and Firefox, which never lets a waiting version in),
+   * is moved onto the new version just after it opens - once, never under a pen.
+   */
+  try {
+    const code = fs.readFileSync(path.join(SRC, 'js', 'sw-rescue.js'), 'utf8');
+    const html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
+    const swSrc = fs.readFileSync(path.join(SRC, 'sw.js'), 'utf8');
+    const rescue = ({ controller = true, waiting = false, arrives = false, flagged = false, pen = false } = {}) => new Promise((resolve) => {
+      const log = { posted: [], reloads: 0, saved: 0 };
+      const swListeners = {}, winListeners = {};
+      const store = new Map(flagged ? [['gazboard-sw-rescue', '1']] : []);
+      const worker = (state) => ({ state, _l: [], addEventListener(ev, fn) { this._l.push(fn); },
+        postMessage(m) { log.posted.push(m && m.type); setTimeout(() => (swListeners.controllerchange || []).forEach((f) => f()), 5); } });
+      const reg = { waiting: waiting ? worker('installed') : null, installing: null, _u: [], addEventListener(ev, fn) { if (ev === 'updatefound') this._u.push(fn); } };
+      const ctx = {
+        navigator: { serviceWorker: { controller: controller ? {} : null, getRegistration: async () => reg,
+          addEventListener: (ev, fn) => { (swListeners[ev] = swListeners[ev] || []).push(fn); } } },
+        sessionStorage: { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) },
+        location: { reload: () => { log.reloads++; } },
+        window: null, Date, Promise, setTimeout
+      };
+      ctx.window = { app: { persist: async () => { log.saved++; } },
+        addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); } };
+      vm.runInNewContext(code, ctx);
+      if (pen) (winListeners.pointerdown || []).forEach((f) => f({}));
+      if (arrives) setTimeout(() => { const w = worker('installing'); reg.installing = w; reg._u.forEach((f) => f()); setTimeout(() => { w.state = 'installed'; w._l.forEach((f) => f()); }, 10); }, 10);
+      setTimeout(() => {
+        log.whilePenDown = { posted: log.posted.length, reloads: log.reloads };
+        if (pen) (winListeners.pointerup || []).forEach((f) => f({}));
+        setTimeout(() => resolve({ ...log, flag: store.get('gazboard-sw-rescue') || null }), 80);
+      }, 80);
+    });
+    const waitingNow = await rescue({ waiting: true });
+    check('an old web copy with a new version waiting is moved onto it as it opens: board saved, page reloaded, once',
+      waitingNow.posted.join() === 'SKIP_WAITING' && waitingNow.reloads === 1 && waitingNow.saved === 1 && waitingNow.flag === '1', JSON.stringify(waitingNow));
+    const arriving = await rescue({ arrives: true });
+    check('and one that arrives just after opening (Firefox fetches it again every time) is taken the same way',
+      arriving.posted.join() === 'SKIP_WAITING' && arriving.reloads === 1, JSON.stringify(arriving));
+    const penDown = await rescue({ waiting: true, pen: true });
+    check('never while a pen or finger is on the board: it waits for the lift',
+      penDown.whilePenDown.posted === 0 && penDown.whilePenDown.reloads === 0 && penDown.posted.join() === 'SKIP_WAITING' && penDown.reloads === 1, JSON.stringify(penDown));
+    const already = await rescue({ waiting: true, flagged: true });
+    check('only once per tab: a page that has already been moved is left alone (no reload loop)',
+      already.posted.length === 0 && already.reloads === 0, JSON.stringify(already));
+    const fresh = await rescue({ controller: false, waiting: true });
+    check('nothing at all on a first visit, the desktop or the phone app (no saved copy in charge)',
+      fresh.posted.length === 0 && fresh.reloads === 0, JSON.stringify(fresh));
+    check('the page loads it before anything else, and it is in the offline list',
+      /<script src="\.\/js\/sw-rescue\.js"><\/script>\s*<script type="module" src="\.\/js\/platform\/platform\.js">/.test(html) && swSrc.includes("'./js/sw-rescue.js'"),
+      'index.html loads it before platform.js: ' + /sw-rescue\.js[\s\S]*platform\.js/.test(html) + ', precached: ' + swSrc.includes("'./js/sw-rescue.js'"));
+  } catch (e) {
+    check('the web self-rescue tests ran', false, e && e.stack);
+  }
+
   /* ---------------- 4. PDF 1.4 Binary Generator Verification ---------------- */
   try {
     const { generatePdfFromHtml } = await import('../src/js/platform/web-pdf.js');

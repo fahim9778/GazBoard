@@ -47,6 +47,7 @@ const PRECACHE_ASSETS = [
   './js/videomux.js',
   './js/insert.js',
   './js/sharppdf.js',
+  './js/sw-rescue.js',
   './locales/ar.json',
   './locales/bn.json',
   './locales/de.json',
