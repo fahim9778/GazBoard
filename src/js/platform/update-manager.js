@@ -110,53 +110,51 @@ export async function checkForUpdate(opts = {}) {
 }
 
 /**
- * Apply the downloaded update atomically.
- * Tells the waiting Service Worker to skip waiting, then reloads once active.
+ * Switch this tab to the newest version, and say whether that worked.
+ *
+ * A web app that works offline runs from the copy its service worker saved.
+ * A newer version is fetched in the background and then WAITS: it only takes
+ * over once every tab using the old one is closed, or when it is told to. So
+ * reloading alone, or opening the site in another tab, shows the old version
+ * again - which is how a browser could sit on 6.2.0 for days after 6.3.0 went
+ * out. This tells the new copy to take over now and reloads once it has.
+ *
+ * @returns {Promise<{ok:boolean, reason?:string}>} ok:false means the new
+ *   copy could not be readied here (offline, or the browser refused); the page
+ *   is left as it is and the caller says what to do instead.
  */
-export async function applyUpdate() {
-  if ('serviceWorker' in navigator) {
-    const reg = await navigator.serviceWorker.getRegistration();
-    const worker = reg?.waiting || _waitingWorker;
+export async function applyUpdate({ wait = 30000 } = {}) {
+  if (!('serviceWorker' in navigator)) { window.location.reload(); return { ok: true }; }
+  let reg = null;
+  try { reg = await navigator.serviceWorker.getRegistration(); } catch { reg = null; }
+  if (!reg) { window.location.reload(); return { ok: true }; }
 
-    if (worker) {
-      let reloaded = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!reloaded) {
-          reloaded = true;
-          window.location.reload();
-        }
-      });
-      worker.postMessage({ type: 'SKIP_WAITING' });
-      return;
-    }
-
-    if (reg?.installing) {
-      const installingWorker = reg.installing;
+  // no new copy waiting yet: ask for it now, and give it time to arrive (it downloads every file)
+  if (!reg.waiting) {
+    try { await reg.update(); } catch { /* checked below */ }
+    const worker = reg.installing || reg.waiting;
+    if (worker && worker.state !== 'installed') {
       await new Promise((resolve) => {
-        installingWorker.addEventListener('statechange', () => {
-          if (installingWorker.state === 'installed') {
-            resolve();
-          }
-        });
-        setTimeout(resolve, 4000);
+        const done = () => { if (worker.state === 'installed' || worker.state === 'redundant' || worker.state === 'activated') resolve(); };
+        worker.addEventListener('statechange', done);
+        setTimeout(resolve, wait);
+        done();
       });
-      const targetWorker = reg.waiting || (installingWorker.state === 'installed' ? installingWorker : null);
-      if (targetWorker) {
-        let reloaded = false;
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (!reloaded) {
-            reloaded = true;
-            window.location.reload();
-          }
-        });
-        targetWorker.postMessage({ type: 'SKIP_WAITING' });
-        return;
-      }
     }
   }
+  const ready = reg.waiting || _waitingWorker;
+  if (!ready || ready.state === 'redundant') return { ok: false, reason: 'not-ready' };
 
-  // Fallback reload
+  await new Promise((resolve) => {
+    let moved = false;
+    const go = () => { if (moved) return; moved = true; resolve(); };
+    navigator.serviceWorker.addEventListener('controllerchange', go, { once: true });
+    // the switch normally takes a moment; never leave the person waiting on it
+    setTimeout(go, 8000);
+    ready.postMessage({ type: 'SKIP_WAITING' });
+  });
   window.location.reload();
+  return { ok: true };
 }
 
 /** Initialize background update monitoring. */

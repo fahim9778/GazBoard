@@ -7276,6 +7276,8 @@ async function run(win, app) {
      * not after the work finishes.
      */
     r.litTheInstantItWasPressed = litLabels().join(',');
+    // the change itself is async: given up to 3 s on a busy machine, not a fixed 200 ms
+    for (let i = 0; i < 60 && !a.store.page; i++) await new Promise((res) => setTimeout(res, 50));
     await new Promise((res) => setTimeout(res, 200));
 
     r.litAfterChoosingA4 = litLabels().join(',');
@@ -7314,7 +7316,7 @@ async function run(win, app) {
 
     // and pressing it actually brings the work onto the paper
     if (act) act.click();
-    await new Promise((res) => setTimeout(res, 200));
+    for (let i = 0; i < 60 && a.offPageObjects().length; i++) await new Promise((res) => setTimeout(res, 50));
     r.strayAfterPressing = a.offPageObjects().length;
     r.everythingKept = a.store.objects.length;
 
@@ -7326,6 +7328,7 @@ async function run(win, app) {
     // back to infinite, and the panel says infinite
     const inf = sizeButtons().find((b) => b.textContent.trim() === 'Infinite');
     if (inf) inf.click();
+    for (let i = 0; i < 60 && a.store.page; i++) await new Promise((res) => setTimeout(res, 50));
     await new Promise((res) => setTimeout(res, 200));
     r.litAfterBackToInfinite = litLabels().join(',');
 
@@ -10774,7 +10777,12 @@ async function run(win, app) {
   // version happens to be published today.
   const http = require('node:http');
   const fakeHub = http.createServer((req, res) => {
+    // the release's latest.yml, which the check falls back to when the API turns it away
+    if (req.url.includes('file-ok')) { res.setHeader('content-type', 'text/yaml'); res.end('version: 99.9.9\nfiles:\n  - url: GazBoard-Setup-99.9.9.exe\n'); return; }
+    if (req.url.includes('file-missing')) { res.statusCode = 404; res.end('Not Found'); return; }
     res.setHeader('content-type', 'application/json');
+    // GitHub's hourly limit for one internet address, shared by everyone on a university or office network
+    if (req.url.includes('limited')) { res.statusCode = 403; res.end('{"message":"API rate limit exceeded"}'); return; }
     if (req.url.includes('broken')) { res.statusCode = 500; res.end('nope'); return; }
     if (req.url.includes('garbage')) { res.end('{"not_a_release":true}'); return; }
     // A list in the order GitHub actually returns it: newest first, with the
@@ -10808,7 +10816,8 @@ async function run(win, app) {
     r.ok = await (async () => { const x = await call(); return { ok: x.ok, version: x.version, url: x.url, prerelease: x.prerelease }; })();
     return r;
   `);
-  // point the handler at the stub for the calls above
+  // point the handler at the stub for the calls above (the fallback file too, so nothing here goes to the internet)
+  process.env.GAZBOARD_UPDATE_FILE = hubUrl('file-missing');
   process.env.GAZBOARD_UPDATE_API = hubUrl();
   const served = await js(`
     const x = await window.board.checkForUpdate();
@@ -10827,7 +10836,15 @@ async function run(win, app) {
   const androidOnly = await js(`return await window.board.checkForUpdate();`);
   process.env.GAZBOARD_UPDATE_API = 'http://127.0.0.1:1/nothing-listening';
   const dead = await js(`return await window.board.checkForUpdate();`);
+  // turned away by the hourly limit: the release's own latest.yml answers instead
+  process.env.GAZBOARD_UPDATE_API = hubUrl('limited');
+  process.env.GAZBOARD_UPDATE_FILE = hubUrl('file-ok');
+  const limited = await js(`return await window.board.checkForUpdate();`);
+  // ...and when that cannot be had either, it says why in words a person can act on
+  process.env.GAZBOARD_UPDATE_FILE = hubUrl('file-missing');
+  const limitedNoFile = await js(`return await window.board.checkForUpdate();`);
   delete process.env.GAZBOARD_UPDATE_API;
+  delete process.env.GAZBOARD_UPDATE_FILE;
   await new Promise((r) => fakeHub.close(r));
 
   check('a real reply is fetched, parsed and turned into a version and a link',
@@ -10836,6 +10853,11 @@ async function run(win, app) {
       && served.prerelease === false,
     JSON.stringify(served));
   check('a server error is reported, not thrown', broke.ok === false && !!broke.error, JSON.stringify(broke));
+  check('turned away by GitHub\'s hourly limit (a 403), the check reads the release\'s latest.yml instead and still finds the version',
+    limited.ok === true && limited.version === '99.9.9' && limited.url === 'https://github.com/fahim9778/GazBoard/releases/tag/v99.9.9' && limited.via === 'file',
+    JSON.stringify(limited));
+  check('and if that cannot be had either, it says GitHub is busy and to try again in an hour, not a bare 403',
+    limitedNoFile.ok === false && /busy/.test(limitedNoFile.error || '') && !/403/.test(limitedNoFile.error || ''), JSON.stringify(limitedNoFile));
   check('a reply that is not a release is refused', junk.ok === false, JSON.stringify(junk));
   check('being offline is handled quietly', dead.ok === false && !!dead.error, JSON.stringify(dead));
   check('one Android build is told apart from the next', upd.androidBuilds === true, JSON.stringify(upd.androidBuilds));
@@ -22472,7 +22494,9 @@ module.exports.run = async (win, app) => {
       a.store.add({ id: 'lostpdf', type: 'image', kind: 'page', x: 0, y: 0, w: 979, h: 1267, rotation: 0, src, pdf: { id: '0'.repeat(64) + '.bin', page: 1 } }, 'x');
       const st3 = { ...S.sharpStats };
       cam.z = 10; cam.x = sf.width / 2 - 150 * 10; cam.y = sf.height / 2 - 140 * 10; sf.repaintAll(); sf.draw();
-      await wait(900); sf.repaintAll(); sf.draw(); await wait(400);
+      // the picture has to be decoded and the view settled before anything is asked: up to 5 s on a busy machine
+      for (let i = 0; i < 100 && !S.sharpState().broken.length; i++) { await wait(50); if (i % 5 === 4) { sf.repaintAll(); sf.draw(); } }
+      await wait(400);
       r.lost = { broken: S.sharpState().broken, renders: S.sharpStats.renders - st3.renders, failed: S.sharpStats.failed - st3.failed, tiles: S.sharpState().tiles };
       // a board change lets go of the drawings and open PDFs of the last one
       a.newBoard(true);
@@ -22511,6 +22535,39 @@ module.exports.run = async (win, app) => {
     check('a page whose PDF cannot be found shows its picture, tries once and leaves it there',
       sp.lost.broken.includes('0'.repeat(64) + '.bin') && sp.lost.renders === 0 && sp.lost.failed === 1 && sp.lost.tiles === 0, JSON.stringify(sp.lost));
     check('opening another board lets go of the drawings and the open PDFs', sp.cleared.tiles === 0 && sp.cleared.docs === 0 && sp.cleared.px === 0, JSON.stringify(sp.cleared));
+  }
+
+  /* ---- the browser's hard-reload keys stay the browser's ---- */
+  {
+    const hr = await js(`
+      const a = window.app, r = {};
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      a.newBoard(true);
+      const press = (init) => { const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }); document.body.dispatchEvent(e); return e.defaultPrevented; };
+      const rulerOn = () => !!(a.ruler && a.ruler.visible) || !!document.querySelector('.ruler:not([hidden])');
+      const r0 = rulerOn();
+      r.ctrlShiftR = { prevented: press({ key: 'R', code: 'KeyR', ctrlKey: true, shiftKey: true }) };
+      await wait(100);
+      r.ctrlShiftR.rulerChanged = rulerOn() !== r0;
+      r.ctrlF5 = { prevented: press({ key: 'F5', code: 'F5', ctrlKey: true }) };
+      await wait(150);
+      r.ctrlF5.presenting = !!a.presenting;
+      // the shortcuts themselves still work
+      r.ctrlR = { prevented: press({ key: 'r', code: 'KeyR', ctrlKey: true }) };
+      await wait(100);
+      r.ctrlR.rulerChanged = rulerOn() !== r0;
+      if (rulerOn() !== r0) press({ key: 'r', code: 'KeyR', ctrlKey: true });
+      r.f5 = { prevented: press({ key: 'F5', code: 'F5' }) };
+      await wait(150);
+      r.f5.presenting = !!a.presenting;
+      if (a.presenting) a.command('view.present');
+      await wait(100);
+      return r;
+    `);
+    check('Ctrl+Shift+R and Ctrl+F5 are left to the browser (a hard reload), not taken for the ruler or Present',
+      !hr.ctrlShiftR.prevented && !hr.ctrlShiftR.rulerChanged && !hr.ctrlF5.prevented && !hr.ctrlF5.presenting, JSON.stringify(hr));
+    check('and Ctrl+R still brings the ruler, F5 still presents',
+      hr.ctrlR.prevented && hr.ctrlR.rulerChanged && hr.f5.prevented && hr.f5.presenting, JSON.stringify(hr));
   }
 
   /* ---- errors ---- */

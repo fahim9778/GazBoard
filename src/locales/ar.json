@@ -1375,5 +1375,9 @@
  "Could not print: {error}": "تعذّرت الطباعة: {error}",
  "Getting it ready to print": "جارٍ التجهيز للطباعة",
  "Sharp document pages when zoomed in": "صفحات مستندات واضحة عند التكبير",
- "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "تشغيل (افتراضي): عند تكبير صفحة مستوردة من PDF أو Word أو PowerPoint تُرسم نصوصها وخطوطها من جديد من المستند نفسه، فتبقى واضحة بأي حجم. إيقاف: تبقى الصفحة الصورة الملتقطة عند الاستيراد، كما كانت."
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "تشغيل (افتراضي): عند تكبير صفحة مستوردة من PDF أو Word أو PowerPoint تُرسم نصوصها وخطوطها من جديد من المستند نفسه، فتبقى واضحة بأي حجم. إيقاف: تبقى الصفحة الصورة الملتقطة عند الاستيراد، كما كانت.",
+ "Update now": "حدّث الآن",
+ "You are running {version}. GazBoard reloads into it - your boards and settings stay exactly as they are.": "أنت تستخدم الإصدار {version}. سيُعيد GazBoard التحميل إلى الإصدار الجديد - تبقى لوحاتك وإعداداتك كما هي تمامًا.",
+ "Getting GazBoard {version} ready": "جارٍ تجهيز GazBoard {version}",
+ "Close every GazBoard tab and window, then open GazBoard again to finish the update": "أغلق كل علامات تبويب GazBoard ونوافذه، ثم افتحه من جديد لإكمال التحديث"
 }

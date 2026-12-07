@@ -680,6 +680,41 @@ async function runTests() {
     check('update-manager does not use remote version as fallback for uninitialized current version', checkUnset.ok === true && checkUnset.version === null && checkUnset.name === 'GazBoard');
 
     global.fetch = originalFetch;
+
+    /*
+     * Update now (applyUpdate): the new copy the browser fetched is told to take
+     * over and the page reloads into it. Before this, "Open the download page"
+     * opened the same address in a new tab, the saved old copy answered, and a
+     * browser could sit on an old version for days.
+     */
+    const navDesc = Object.getOwnPropertyDescriptor(global, 'navigator');
+    const hadWindow = 'window' in global, oldWindow = global.window;
+    const run = async ({ waiting, installing, afterUpdate }) => {
+      const log = { posted: [], reloads: 0, updates: 0 };
+      const listeners = {};
+      const worker = (state) => ({ state, _l: [], addEventListener(ev, fn) { this._l.push(fn); }, postMessage(m) { log.posted.push(m && m.type); setTimeout(() => (listeners.controllerchange || []).forEach((f) => f()), 5); } });
+      const reg = { waiting: waiting ? worker('installed') : null, installing: installing ? worker('installing') : null,
+        async update() { log.updates++; if (afterUpdate === 'installs') { const w = this.installing || worker('installing'); this.installing = w; setTimeout(() => { w.state = 'installed'; this.waiting = w; this.installing = null; w._l.forEach((f) => f()); }, 20); } } };
+      Object.defineProperty(global, 'navigator', { configurable: true, writable: true, value: { onLine: true, serviceWorker: {
+        getRegistration: async () => reg, addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); } } } });
+      global.window = { location: { reload: () => { log.reloads++; } } };
+      const res = await updateMgr.applyUpdate({ wait: 300 });
+      return { res, ...log };
+    };
+    try {
+      const ready = await run({ waiting: true });
+      check('Update now on the web: a new copy that is waiting is told to take over, and the page reloads into it',
+        ready.res.ok === true && ready.posted.includes('SKIP_WAITING') && ready.reloads === 1, JSON.stringify(ready));
+      const fetched = await run({ afterUpdate: 'installs' });
+      check('and when the new copy has not arrived yet, it is fetched first, then switched to',
+        fetched.res.ok === true && fetched.updates === 1 && fetched.posted.includes('SKIP_WAITING') && fetched.reloads === 1, JSON.stringify(fetched));
+      const none = await run({});
+      check('with no new copy to be had (offline), nothing reloads and the app is told so it can say what to do',
+        none.res.ok === false && none.reloads === 0 && none.posted.length === 0, JSON.stringify(none));
+    } finally {
+      if (navDesc) Object.defineProperty(global, 'navigator', navDesc); else delete global.navigator;
+      if (hadWindow) global.window = oldWindow; else delete global.window;
+    }
   } catch (e) {
     check('version comparison test failed', false, e.message);
   }
@@ -983,7 +1018,7 @@ async function runTests() {
 
     const requiredMethods = [
       'info', 'readFile', 'fileOrigin', 'writeFile', 'openDialog', 'saveDialog',
-      'showItem', 'openReleases', 'checkForUpdate', 'importToPdf', 'exportPdf',
+      'showItem', 'openReleases', 'checkForUpdate', 'reloadIntoUpdate', 'importToPdf', 'exportPdf',
       'onMenu', 'onOpenFile', 'onWindowResized', 'onFlush'
     ];
 

@@ -1375,5 +1375,9 @@
  "Could not print: {error}": "No se pudo imprimir: {error}",
  "Getting it ready to print": "Preparando la impresión",
  "Sharp document pages when zoomed in": "Páginas de documentos nítidas al hacer zoom",
- "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "Activado (predeterminado): al acercarte a una página importada de PDF, Word o PowerPoint, su texto y sus líneas se vuelven a dibujar desde el propio documento, así que se ven nítidos a cualquier tamaño. Desactivado: la página es la imagen tomada al importarla, como antes."
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "Activado (predeterminado): al acercarte a una página importada de PDF, Word o PowerPoint, su texto y sus líneas se vuelven a dibujar desde el propio documento, así que se ven nítidos a cualquier tamaño. Desactivado: la página es la imagen tomada al importarla, como antes.",
+ "Update now": "Actualizar ahora",
+ "You are running {version}. GazBoard reloads into it - your boards and settings stay exactly as they are.": "Estás usando la {version}. GazBoard se recarga con la nueva versión: tus pizarras y ajustes quedan exactamente como están.",
+ "Getting GazBoard {version} ready": "Preparando GazBoard {version}",
+ "Close every GazBoard tab and window, then open GazBoard again to finish the update": "Cierra todas las pestañas y ventanas de GazBoard y vuelve a abrirlo para terminar la actualización"
 }

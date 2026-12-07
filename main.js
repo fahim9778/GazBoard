@@ -39,6 +39,27 @@ const RELEASES_URL = 'https://github.com/fahim9778/GazBoard/releases';
 // network or on what happens to be released today.
 const UPDATE_API = process.env.GAZBOARD_UPDATE_API
   || 'https://api.github.com/repos/fahim9778/GazBoard/releases?per_page=30';
+/*
+ * The second way to ask, for when the first is refused.
+ *
+ * GitHub answers questions to its API only 60 times an hour for each internet
+ * address, and on a university, office or mobile network hundreds of people
+ * share one - so "Check for updates" can be turned away with a 403 though this
+ * computer has asked once. The newest desktop release also carries a small
+ * file, latest.yml, saying its version (it is what the Windows updater reads);
+ * fetching it is an ordinary download, not an API question, so that limit does
+ * not apply. /releases/latest is always the desktop release (the release
+ * channel guard keeps the Latest badge on it).
+ */
+const UPDATE_FILE = process.env.GAZBOARD_UPDATE_FILE
+  || 'https://github.com/fahim9778/GazBoard/releases/latest/download/latest.yml';
+
+/** The version in a latest.yml, or null. */
+function versionFromLatestYml(text) {
+  const m = /^version:\s*['"]?([0-9][0-9A-Za-z.+-]*)['"]?\s*$/m.exec(String(text || ''));
+  return m && desktopRelease('v' + m[1]) ? m[1] : null;
+}
+module.exports.versionFromLatestYml = versionFromLatestYml;
 
 /*
  * Read a desktop version out of a release tag, or answer null.
@@ -1443,7 +1464,21 @@ function ipc() {
         signal: ctl.signal,
         headers: { 'User-Agent': `GazBoard/${app.getVersion()}`, Accept: 'application/vnd.github+json' }
       });
-      if (!res.ok) return { ok: false, error: `GitHub replied ${res.status}` };
+      if (!res.ok) {
+        // turned away (most often the hourly limit, shared with everyone on this network): ask the other way
+        try {
+          const f = await net.fetch(process.env.GAZBOARD_UPDATE_FILE || UPDATE_FILE, {
+            signal: ctl.signal, redirect: 'follow', headers: { 'User-Agent': `GazBoard/${app.getVersion()}` }
+          });
+          const version = f.ok ? versionFromLatestYml(await f.text()) : null;
+          if (version) {
+            return { ok: true, version, name: 'GazBoard v' + version, url: RELEASES_URL + '/tag/v' + encodeURIComponent(version), prerelease: false, via: 'file' };
+          }
+        } catch { /* reported below, as the first refusal */ }
+        return { ok: false, error: res.status === 403 || res.status === 429
+          ? 'GitHub is busy answering this network right now - try again in an hour'
+          : `GitHub replied ${res.status}` };
+      }
       const j = newestRelease(await res.json());
       if (!j || typeof j.tag_name !== 'string') return { ok: false, error: 'Unexpected reply from GitHub' };
       return {

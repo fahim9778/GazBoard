@@ -1375,5 +1375,9 @@
  "Could not print: {error}": "প্রিন্ট করা গেল না: {error}",
  "Getting it ready to print": "প্রিন্টের জন্য তৈরি হচ্ছে",
  "Sharp document pages when zoomed in": "জুম করলে ডকুমেন্টের পাতা ঝকঝকে",
- "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "চালু (ডিফল্ট): ইমপোর্ট করা PDF, Word বা PowerPoint-এর পাতায় জুম করলে এর লেখা ও রেখা মূল ডকুমেন্ট থেকে আবার আঁকা হয়, তাই যত বড়ই করুন ঝকঝকে থাকে। বন্ধ: ইমপোর্টের সময় তোলা ছবিটাই পাতা হিসেবে থাকে, আগের মতো।"
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "চালু (ডিফল্ট): ইমপোর্ট করা PDF, Word বা PowerPoint-এর পাতায় জুম করলে এর লেখা ও রেখা মূল ডকুমেন্ট থেকে আবার আঁকা হয়, তাই যত বড়ই করুন ঝকঝকে থাকে। বন্ধ: ইমপোর্টের সময় তোলা ছবিটাই পাতা হিসেবে থাকে, আগের মতো।",
+ "Update now": "এখনই আপডেট করুন",
+ "You are running {version}. GazBoard reloads into it - your boards and settings stay exactly as they are.": "আপনি এখন {version} চালাচ্ছেন। GazBoard নতুনটায় রিলোড হবে - আপনার বোর্ড আর সেটিংস যেমন আছে তেমনই থাকবে।",
+ "Getting GazBoard {version} ready": "GazBoard {version} তৈরি হচ্ছে",
+ "Close every GazBoard tab and window, then open GazBoard again to finish the update": "আপডেট শেষ করতে GazBoard-এর সব ট্যাব আর উইন্ডো বন্ধ করে আবার খুলুন"
 }

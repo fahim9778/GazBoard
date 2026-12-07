@@ -72,6 +72,8 @@ export function createWebAdapter() {
       return Promise.resolve(true);
     },
     checkForUpdate: () => updater.checkForUpdate(),
+    // the web app updates by switching to the copy its service worker has fetched, then reloading
+    reloadIntoUpdate: () => updater.applyUpdate(),
     // A browser will only hand over the clipboard with permission, and may
     // simply refuse. An empty description is the honest answer to that, and
     // leaves paste falling back to the board's own copy.

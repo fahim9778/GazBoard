@@ -1375,5 +1375,9 @@
  "Could not print: {error}": "無法列印：{error}",
  "Getting it ready to print": "正在準備列印",
  "Sharp document pages when zoomed in": "放大時文件頁面保持清晰",
- "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "開啟（預設）：放大匯入的 PDF、Word 或 PowerPoint 頁面時，文字和線條會依文件本身重新繪製，任何大小都清晰。關閉：頁面就是匯入時拍下的圖片，和以前一樣。"
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "開啟（預設）：放大匯入的 PDF、Word 或 PowerPoint 頁面時，文字和線條會依文件本身重新繪製，任何大小都清晰。關閉：頁面就是匯入時拍下的圖片，和以前一樣。",
+ "Update now": "立即更新",
+ "You are running {version}. GazBoard reloads into it - your boards and settings stay exactly as they are.": "你正在使用 {version}。GazBoard 會重新載入新版本——你的白板和設定保持原樣。",
+ "Getting GazBoard {version} ready": "正在準備 GazBoard {version}",
+ "Close every GazBoard tab and window, then open GazBoard again to finish the update": "關閉所有 GazBoard 分頁和視窗，然後重新開啟 GazBoard 以完成更新"
 }

@@ -4208,8 +4208,10 @@ class App {
    */
   updateBridge() { return window.board.updates || null; }
 
-  /** 'install' when this copy can download an update and restart into it, otherwise 'page'. */
+  /** 'install' when this copy can download an update and restart into it, 'reload' for the web app, otherwise 'page'. */
   async updateMode() {
+    // the web app: the new version is already on its way in the browser; it only has to be switched to
+    if (typeof window.board.reloadIntoUpdate === 'function') return { mode: 'reload' };
     const b = this.updateBridge();
     if (!b) return { mode: 'page' };
     try { return (await b.mode()) || { mode: 'page' }; } catch { return { mode: 'page' }; }
@@ -4362,7 +4364,25 @@ class App {
     if (!force && this._updateOffered === res.version) return null;
     this._updateOffered = res.version;
 
-    const canInstall = (await this.updateMode()).mode === 'install';
+    const mode = (await this.updateMode()).mode;
+    if (mode === 'reload') {
+      /*
+       * The web app. "Open the download page" used to open the same address in
+       * another tab - which the browser answered from the copy it had saved, so
+       * it was the old version again, and the update never seemed to arrive.
+       */
+      const answer = await this.choose(
+        t('GazBoard {version} is available', { version: res.version }),
+        t('You are running {version}. GazBoard reloads into it - your boards and settings stay exactly as they are.', { version: mine }),
+        [{ id: 'reload', label: t('Update now'), primary: true },
+         { id: 'later', label: t('Later') },
+         { id: 'skip', label: t('Skip {version}', { version: res.version }) }]
+      );
+      if (answer === 'reload') await this.reloadIntoUpdate(res);
+      else if (answer === 'skip') { this.settings.skippedVersion = res.version; this.saveSettings(); }
+      return res;
+    }
+    const canInstall = mode === 'install';
     const answer = await this.choose(
       t('GazBoard {version} is available', { version: res.version }),
       canInstall
@@ -4389,6 +4409,20 @@ class App {
    * the shipping path exactly one line long.
    */
   fetchUpdate() { return window.board.checkForUpdate(); }
+
+  /** The web app: save, then switch to the new version the browser has fetched and reload into it. */
+  async reloadIntoUpdate(res) {
+    try { await this.persist({ force: true }); } catch { /* the board is saved as it goes; the reload must still happen */ }
+    const progress = this.showProgress(t('Getting GazBoard {version} ready', { version: res.version }), t('Starting…'));
+    let r = null;
+    try { r = await window.board.reloadIntoUpdate(); } catch { r = null; }
+    // on success the page is already reloading; anything else, and there is a way that always works
+    if (!r || !r.ok) {
+      progress.close();
+      this.toast(t('Close every GazBoard tab and window, then open GazBoard again to finish the update'), 'update', 10000);
+    }
+    return r;
+  }
 
   /** Cached app:info, so the version is not re-fetched on every call. */
   async appInfo() {
@@ -4930,8 +4964,8 @@ class App {
     if (mod && e.altKey && !e.shiftKey && e.code === 'KeyR') { e.preventDefault(); this.command('lesson.record'); return; }
     if (this.spotlight?.on && !mod && (e.key === '[' || e.key === ']')) { e.preventDefault(); this.spotlight.resize(e.key === ']' ? 1.15 : 1 / 1.15); return; }
 
-    // F5 presents, as it does in every slide program; Shift+F5 too.
-    if (e.key === 'F5') { e.preventDefault(); if (!this.presenting) this.command('view.present'); return; }
+    // F5 presents, as it does in every slide program; Shift+F5 too. Ctrl+F5 is left to the browser: it is the hard reload.
+    if (e.key === 'F5' && !mod) { e.preventDefault(); if (!this.presenting) this.command('view.present'); return; }
 
     /*
      * While presenting, the page keys and the arrows turn pages - which is also
@@ -4968,7 +5002,8 @@ class App {
       if (k === 's') { e.preventDefault(); this.command('board.save'); return; }
       if (k === 'o') { e.preventDefault(); this.command('board.open'); return; }
       if (k === 'n') { e.preventDefault(); this.command('board.new'); return; }
-      if (k === 'r') { e.preventDefault(); this.command('ruler'); return; }
+      // Ctrl+R is the ruler; Ctrl+Shift+R is left to the browser, where it reloads the page fresh
+      if (k === 'r' && !e.shiftKey) { e.preventDefault(); this.command('ruler'); return; }
       if (k === 'p' && !e.shiftKey && !e.altKey) { e.preventDefault(); this.command('board.print'); return; }
       // in a browser these open the bookmarks, page info and page source - nothing a board needs
       if ((e.code === 'KeyB' || e.code === 'KeyI' || e.code === 'KeyU') && !e.altKey) { e.preventDefault(); return; }
