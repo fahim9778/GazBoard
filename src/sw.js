@@ -46,6 +46,7 @@ const PRECACHE_ASSETS = [
   './js/handwriting.js',
   './js/videomux.js',
   './js/insert.js',
+  './js/sharppdf.js',
   './locales/ar.json',
   './locales/bn.json',
   './locales/de.json',

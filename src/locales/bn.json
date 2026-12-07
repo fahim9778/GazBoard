@@ -1368,5 +1368,12 @@
  "Could not open that page: {error}": "পাতাটা খোলা গেল না: {error}",
  "Colour under the lines": "দাগের নিচে রং",
  "Colour now goes under the lines of this picture": "এখন রং বসবে এই ছবির দাগের নিচে",
- "Colour goes on top of this picture again": "রং আবার এই ছবির ওপরে বসবে"
+ "Colour goes on top of this picture again": "রং আবার এই ছবির ওপরে বসবে",
+ "Print…": "প্রিন্ট…",
+ "Print": "প্রিন্ট",
+ "Printing straight from GazBoard is not available here - export a PDF and print that instead": "এখানে GazBoard থেকে সরাসরি প্রিন্ট করা যায় না - PDF এক্সপোর্ট করে সেটা প্রিন্ট করুন",
+ "Could not print: {error}": "প্রিন্ট করা গেল না: {error}",
+ "Getting it ready to print": "প্রিন্টের জন্য তৈরি হচ্ছে",
+ "Sharp document pages when zoomed in": "জুম করলে ডকুমেন্টের পাতা ঝকঝকে",
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "চালু (ডিফল্ট): ইমপোর্ট করা PDF, Word বা PowerPoint-এর পাতায় জুম করলে এর লেখা ও রেখা মূল ডকুমেন্ট থেকে আবার আঁকা হয়, তাই যত বড়ই করুন ঝকঝকে থাকে। বন্ধ: ইমপোর্টের সময় তোলা ছবিটাই পাতা হিসেবে থাকে, আগের মতো।"
 }

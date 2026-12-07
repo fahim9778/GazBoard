@@ -1368,5 +1368,12 @@
  "Could not open that page: {error}": "无法打开该页面：{error}",
  "Colour under the lines": "在线条下方上色",
  "Colour now goes under the lines of this picture": "颜色现在会在这张图片的线条下方",
- "Colour goes on top of this picture again": "颜色又会盖在这张图片上方"
+ "Colour goes on top of this picture again": "颜色又会盖在这张图片上方",
+ "Print…": "打印…",
+ "Print": "打印",
+ "Printing straight from GazBoard is not available here - export a PDF and print that instead": "此处无法直接从 GazBoard 打印 - 请导出 PDF 后再打印",
+ "Could not print: {error}": "无法打印：{error}",
+ "Getting it ready to print": "正在准备打印",
+ "Sharp document pages when zoomed in": "放大时文档页面保持清晰",
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "开启（默认）：放大导入的 PDF、Word 或 PowerPoint 页面时，文字和线条会根据文档本身重新绘制，任何大小都清晰。关闭：页面就是导入时拍下的图片，和以前一样。"
 }

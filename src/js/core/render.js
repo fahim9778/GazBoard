@@ -1156,6 +1156,17 @@ export function setPaintBand(box) { paintBand = box ? { ...box } : null; }
 /** How many page shadows a band paint has skipped - for the tests. */
 export const bandStats = { shadowSkips: 0, off: false };   // off: the tests' way to compare with and without
 
+/*
+ * Sharp PDF pages (see sharppdf.js). An imported page is a picture taken at
+ * import; zoomed in past what that picture holds, the part on screen is drawn
+ * again from the PDF itself and laid over it. Only on the canvases the board
+ * on screen paints into - an export, a print or a thumbnail draws exactly what
+ * it always did - and only once something has registered to do the drawing.
+ */
+export const sharpCanvases = new WeakSet();
+let sharpPainter = null;
+export function setSharpPainter(fn) { sharpPainter = typeof fn === 'function' ? fn : null; }
+
 export function drawImage(ctx, o, onload) {
   const img = getImage(o.src, onload);
   // the band being repainted, when it lies wholly inside this page: its shadow is nowhere near
@@ -1183,6 +1194,8 @@ export function drawImage(ctx, o, onload) {
   }
   if (img) {
     ctx.drawImage(img, o.x, o.y, o.w, o.h);
+    // whatever goes wrong in there, the picture is already drawn: that is what stays
+    if (sharpPainter && o.pdf && sharpCanvases.has(ctx.canvas)) { try { sharpPainter(ctx, o, img, onload); } catch { /* the picture it was */ } }
   } else if (o.missing) {
     // The board points at a picture whose file is not there - most likely the
     // board travelled without the assets folder beside it. Say so, and hold the

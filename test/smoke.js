@@ -22272,6 +22272,247 @@ module.exports.run = async (win, app) => {
       la.offAgain && red(la.offAgainLine) && la.undoOn, `off ${la.offAgain}, line then ${JSON.stringify(la.offAgainLine)} (wanted red), undo ${la.undoOn}`);
   }
 
+  /* ---- printing, Ctrl+B/I/U kept from the browser, and the pen tray keeping up with a new ink ---- */
+  {
+    const pr = await js(`
+      const a = window.app, sf = a.surface, r = {};
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const E = await import('app://board/js/export.js');
+      // a two-page paper board
+      a.newBoard(true);
+      await a.setPageSize('a4', 'portrait');
+      a.addPage();
+      a.store.add({ id: 'pr1', type: 'shape', kind: 'rect', x: 40, y: 40, w: 200, h: 120, rotation: 0, stroke: '#d13438', fill: 'none', lineWidth: 6 }, 'x');
+      await wait(100);
+      let seen = null;
+      const res = await E.printBoard(a, { print: async () => {
+        const layer = document.getElementById('printSheets');
+        const imgs = layer ? [...layer.querySelectorAll('img')] : [];
+        const css = [...document.querySelectorAll('style')].map((s) => s.textContent).find((x) => x.includes('#printSheets')) || '';
+        seen = { inBody: !!(layer && layer.parentNode === document.body), sheets: layer ? layer.children.length : 0,
+          sizes: imgs.map((i) => [i.naturalWidth, i.naturalHeight, i.style.width, i.style.height]),
+          page: (css.match(/@page\\{size:([^;]+);/) || [])[1] || null, hides: /body>\\*:not\\(#printSheets\\)\\{display:none/.test(css),
+          // what the screen shows meanwhile: the sheets are for the printer only
+          onScreen: layer ? getComputedStyle(layer).display : null };
+      } });
+      r.paper = { res, seen };
+      await wait(1700);
+      r.paperCleaned = !document.getElementById('printSheets') && ![...document.querySelectorAll('style')].some((s) => s.textContent.includes('#printSheets'));
+      // an infinite board, wider than tall: one sheet, A4 turned on its side
+      a.newBoard(true);
+      a.store.add({ id: 'pr2', type: 'shape', kind: 'rect', x: 0, y: 0, w: 900, h: 300, rotation: 0, stroke: '#107c10', fill: 'none', lineWidth: 6 }, 'x');
+      let seen2 = null;
+      await E.printBoard(a, { print: async () => { const l = document.getElementById('printSheets'); const im = l && l.querySelector('img');
+        const css = [...document.querySelectorAll('style')].map((s) => s.textContent).find((x) => x.includes('#printSheets')) || '';
+        seen2 = { sheets: l ? l.children.length : 0, page: (css.match(/@page\\{size:([^;]+);/) || [])[1] || null, img: im ? [im.naturalWidth, im.naturalHeight, im.style.width, im.style.height] : null }; } });
+      r.infinite = seen2;
+      await wait(1700);
+      // Ctrl+P asks for the print; the browser's own page print never starts
+      const realPrint = window.print; let printed = 0;
+      window.print = () => { printed++; };
+      const ev = new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', ctrlKey: true, bubbles: true, cancelable: true });
+      document.body.dispatchEvent(ev);
+      await wait(1500);
+      window.print = realPrint;
+      r.ctrlP = { prevented: ev.defaultPrevented, printed };
+      // Ctrl+B / I / U on the board: kept from the browser (bookmarks, page info, page source)
+      r.boardKeys = ['KeyB', 'KeyI', 'KeyU'].map((code) => { const e = new KeyboardEvent('keydown', { key: code.slice(3).toLowerCase(), code, ctrlKey: true, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; });
+      // ...and in a text box they make the words bold, italic and underlined
+      a.newBoard(true);
+      a.store.add({ id: 'pt', type: 'text', x: 100, y: 100, w: 300, h: 50, text: 'hello world', fontSize: 28, color: '#201f1e', align: 'left', valign: 'top', rotation: 0 }, 'x');
+      a.beginTextEdit(a.store.get('pt'));
+      await wait(150);
+      const el = a.textEditor.el;
+      const range = document.createRange(); range.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      const press = (code) => { const e = new KeyboardEvent('keydown', { key: code.slice(3).toLowerCase(), code, ctrlKey: true, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
+      r.text = { b: press('KeyB'), bold: a.textEditor.state('bold'), i: press('KeyI'), italic: a.textEditor.state('italic'), u: press('KeyU'), underline: a.textEditor.state('underline') };
+      a.textEditor.commit(); await wait(50);
+      const runs = a.store.get('pt').runs || [];
+      r.saved = runs.length ? { b: runs.some((x) => x.b), i: runs.some((x) => x.i), u: runs.some((x) => x.u) } : null;
+      // the pen tray: a new ink, then a new kind of ink, both show on the pen in the tray at once
+      const T = await import('app://board/js/ui/toolbar.js');
+      const s = a.settings, pensWas = JSON.stringify(s.pens || {}), held0 = s.activePen;
+      a.setTool('pen');
+      T.choosePen(a, 'rainbow');
+      T.pickPenInk(a, '#107c10');
+      const after1 = document.querySelector('.pen[data-pen="rainbow"]').dataset.paint;
+      T.openToolPopover(a, document.querySelector('.pen[data-pen="rainbow"]'), 'pen');
+      await wait(100);
+      const rb = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Rainbow');
+      rb && rb.click(); await wait(100);
+      const btn = document.querySelector('.pen[data-pen="rainbow"]');
+      r.tray = { after1, after2: btn.dataset.paint, gradient: /url\\(#/.test(btn.innerHTML), effect: s.penEffect, found: !!rb };
+      a.hideMenus?.();
+      s.pens = JSON.parse(pensWas); s.activePen = held0; const p0 = (await import('app://board/js/ui/palettes.js')).penById(s, held0); if (p0) { s.penColor = p0.color; s.penEffect = p0.effect; }
+      a.syncUI(); a.newBoard(true);
+      return r;
+    `);
+    const p = pr.paper.seen || {};
+    check('Print hands the printer the board page by page, at its own paper size, and nothing else on the screen',
+      pr.paper.res && pr.paper.res.sheets === 2 && p.inBody && p.sheets === 2 && p.hides && p.onScreen === 'none' && /^210\.00mm 297\.00mm$/.test(p.page || '') &&
+        p.sizes.length === 2 && p.sizes.every((z) => z[0] > 2000 && z[1] > 2800 && parseFloat(z[2]) === 210 && parseFloat(z[3]) === 297) && pr.paperCleaned,
+      JSON.stringify(pr.paper) + ' cleaned afterwards: ' + pr.paperCleaned);
+    check('an infinite board prints whole on one sheet, A4 turned to suit its shape',
+      pr.infinite && pr.infinite.sheets === 1 && /^297\.00mm 210\.00mm$/.test(pr.infinite.page || '') && pr.infinite.img && pr.infinite.img[0] > 2500,
+      JSON.stringify(pr.infinite));
+    check('Ctrl+P prints the board instead of the page around it',
+      pr.ctrlP.prevented && pr.ctrlP.printed === 1, JSON.stringify(pr.ctrlP));
+    check('Ctrl+B, Ctrl+I and Ctrl+U never reach the browser (in Firefox: bookmarks, page info, page source)',
+      pr.boardKeys.every(Boolean), JSON.stringify(pr.boardKeys));
+    check('in a text box Ctrl+B, Ctrl+I and Ctrl+U make the words bold, italic and underlined, and it is kept',
+      pr.text.b && pr.text.i && pr.text.u && pr.text.bold && pr.text.italic && pr.text.underline && pr.saved && pr.saved.b && pr.saved.i && pr.saved.u,
+      JSON.stringify(pr.text) + ' saved runs: ' + JSON.stringify(pr.saved));
+    check('the pen in the tray shows a new ink at once, and a new kind of ink (Rainbow) after that',
+      pr.tray.found && pr.tray.after1 === '#107c10|none' && pr.tray.after2 === '#107c10|rainbow' && pr.tray.gradient && pr.tray.effect === 'rainbow',
+      JSON.stringify(pr.tray));
+  }
+
+  /* ---- sharp PDF pages: drawn again from the document when zoomed past the picture taken at import ---- */
+  {
+    const sp = await js(`
+      const a = window.app, r = {};
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const S = await import('app://board/js/sharppdf.js');
+      const { insertDocument } = await import('app://board/js/insert.js');
+      const { exportable } = await import('app://board/js/export.js');
+      const sf = a.surface, cam = sf.cam, was = a.settings.sharpPdf;
+      a.settings.sharpPdf = true;
+      a.newBoard(true);
+      const objs = await insertDocument(a, ${JSON.stringify(path.join(FIX, 'sample.pdf'))}, { pages: [1, 2], layout: 'row' });
+      const o = objs && objs[0];
+      r.refs = (objs || []).map((x) => x.pdf || null);
+      r.have = o && o.pdf ? await window.board.assets.have([o.pdf.id]) : null;
+      // "PDF" in the heading of page 1: 72-124 x 73-97 pt, and a page point is 1.6 board units here
+      const k = o.w / 612;
+      const wx = o.x + 98 * k, wy = o.y + 85 * k;
+      const look = (z) => { cam.z = z; cam.x = sf.width / 2 - wx * z; cam.y = sf.height / 2 - wy * z; sf.repaintAll(); sf.draw(); };
+      // how soft the edges of the letters are: of the pixels that are not paper, the share that are half-tones
+      const softness = () => {
+        const c = sf.canvas, g = c.getContext('2d'), d = sf.dpr;
+        const W = Math.round(Math.min(600, sf.width) * d), H = Math.round(Math.min(300, sf.height) * d);
+        const px = g.getImageData(Math.round(c.width / 2 - W / 2), Math.round(c.height / 2 - H / 2), W, H).data;
+        let dark = 0, mid = 0;
+        for (let i = 0; i < px.length; i += 4) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; if (v < 60) dark++; else if (v < 215) mid++; }
+        return { dark, mid, soft: +(mid / Math.max(1, dark + mid)).toFixed(3) };
+      };
+      const st0 = { ...S.sharpStats };
+      a.settings.sharpPdf = false; look(10); await wait(400);
+      r.off = { ...softness(), renders: S.sharpStats.renders - st0.renders, drawn: S.sharpStats.drawn - st0.drawn, state: S.sharpState() };
+      a.settings.sharpPdf = true; look(10);
+      for (let i = 0; i < 60 && !S.sharpState().tiles; i++) await wait(20);
+      // it eases in over a fifth of a second rather than snapping in, then stops asking for frames
+      const f0 = S.sharpStats.fadeFrames, fadingAtFirst = S.sharpState().fading;
+      await wait(450);
+      r.fade = { fadingAtFirst, frames: S.sharpStats.fadeFrames - f0, fadingAfter: S.sharpState().fading };
+      const f1 = S.sharpStats.fadeFrames; await wait(300); r.fade.framesOnceIn = S.sharpStats.fadeFrames - f1;
+      sf.repaintAll(); sf.draw();
+      r.on = { ...softness(), renders: S.sharpStats.renders - st0.renders, drawn: S.sharpStats.drawn - st0.drawn, state: S.sharpState(), D: +(10 * sf.dpr).toFixed(2) };
+      // an export and a thumbnail draw what they always drew, and ask for nothing
+      const st1 = { ...S.sharpStats };
+      sf.renderTo({ x: o.x, y: o.y, w: o.w, h: o.h }, 6, true);
+      r.export = { drawn: S.sharpStats.drawn - st1.drawn, renders: S.sharpStats.renders - st1.renders, wanted: S.sharpState().wanted };
+      // zoomed out to where the picture is enough: nothing new is drawn
+      look(0.5); await wait(400);
+      r.out = { renders: S.sharpStats.renders - st1.renders, wanted: S.sharpState().wanted };
+      // the memory it keeps stays inside its budget
+      r.budget = S.sharpState().px;
+      // a pen on the board comes first: nothing is drawn while it is down, and the drawing follows once it lifts
+      look(14);
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, bubbles: true }));
+      const p0 = { ...S.sharpStats };
+      await wait(700);
+      const whileDown = { renders: S.sharpStats.renders - p0.renders, wanted: S.sharpState().wanted, running: S.sharpState().running, pens: S.sharpState().pens };
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 77, bubbles: true }));
+      for (let i = 0; i < 300 && S.sharpStats.renders === p0.renders; i++) await wait(5);
+      r.pen = { whileDown, afterLift: S.sharpStats.renders - p0.renders, pens: S.sharpState().pens };
+      // a pen going down in the middle of a fade: the fade ends there, and nothing repaints under the pen
+      sf.draw();
+      const midFade = S.sharpState().fading;
+      const q0 = { ...S.sharpStats };
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 78, bubbles: true }));
+      const fadingOnDown = S.sharpState().fading;
+      await wait(350);
+      r.penFade = { midFade, fadingOnDown, framesWhileDown: S.sharpStats.fadeFrames - q0.fadeFrames };
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 78, bubbles: true }));
+      await wait(100);
+      // the board as a .gazboard file carries the PDF once, inside it
+      const file = await S.withPdfs(exportable(a.store.toJSON({ app: 'GazBoard', version: 1 })));
+      r.carried = file.pdfs ? Object.keys(file.pdfs).map((id) => ({ id, ok: id === o.pdf.id, len: file.pdfs[id].length, pdf: file.pdfs[id].slice(0, 30) })) : null;
+      r.savedOnly = (a.store.toJSON().pdfs === undefined);
+      // ...and opened on a machine that has never seen it: drawn sharp from what it brought, then filed there on save
+      const fake = 'f'.repeat(64) + '.bin';
+      const moved = JSON.parse(JSON.stringify(file));
+      moved.id = 'b_sharp_' + Date.now();
+      moved.pdfs = { [fake]: file.pdfs[o.pdf.id] };
+      for (const x of moved.objects) if (x.pdf) x.pdf.id = fake;
+      await a.loadBoard(moved, { claimed: true, silent: true });
+      const o2 = a.store.objects.find((x) => x.pdf && x.pdf.page === 1);
+      r.arrived = { held: S.sharpState().held, ref: o2 && o2.pdf.id === fake, storeHasPdfs: a.store.toJSON().pdfs !== undefined };
+      const st2 = { ...S.sharpStats };
+      if (o2) {
+        const k2 = o2.w / 612, wx2 = o2.x + 98 * k2, wy2 = o2.y + 85 * k2;
+        cam.z = 10; cam.x = sf.width / 2 - wx2 * 10; cam.y = sf.height / 2 - wy2 * 10; sf.repaintAll(); sf.draw();
+        for (let i = 0; i < 60 && S.sharpStats.renders === st2.renders; i++) await wait(100);
+      }
+      r.arrivedDrawn = S.sharpStats.renders - st2.renders;
+      a.unsavedNew = false;
+      await a.persist({ force: true });
+      const o3 = a.store.get(o2 && o2.id);
+      r.filed = { id: o3 && o3.pdf && o3.pdf.id, same: !!(o3 && o3.pdf && o3.pdf.id === o.pdf.id), held: S.sharpState().held,
+        have: await window.board.assets.have([o.pdf.id]) };
+      const disk = await window.board.boards.load(moved.id);
+      r.disk = disk ? { pdfs: disk.pdfs !== undefined, refs: disk.objects.filter((x) => x.pdf).map((x) => x.pdf.id === o.pdf.id) } : null;
+      // a scanned page has nothing to draw again: it stays a picture and no PDF is kept for it
+      a.newBoard(true);
+      const scans = await insertDocument(a, ${JSON.stringify(path.join(FIX, 'scanned.pdf'))}, { pages: [1], layout: 'row' });
+      r.scan = (scans || []).map((x) => x.pdf || null);
+      // a page whose PDF is nowhere to be found: the picture, no fuss, and no second try
+      a.newBoard(true);
+      const src = o.src;
+      a.store.add({ id: 'lostpdf', type: 'image', kind: 'page', x: 0, y: 0, w: 979, h: 1267, rotation: 0, src, pdf: { id: '0'.repeat(64) + '.bin', page: 1 } }, 'x');
+      const st3 = { ...S.sharpStats };
+      cam.z = 10; cam.x = sf.width / 2 - 150 * 10; cam.y = sf.height / 2 - 140 * 10; sf.repaintAll(); sf.draw();
+      await wait(900); sf.repaintAll(); sf.draw(); await wait(400);
+      r.lost = { broken: S.sharpState().broken, renders: S.sharpStats.renders - st3.renders, failed: S.sharpStats.failed - st3.failed, tiles: S.sharpState().tiles };
+      // a board change lets go of the drawings and open PDFs of the last one
+      a.newBoard(true);
+      r.cleared = S.sharpState();
+      a.settings.sharpPdf = was;
+      cam.z = 1; cam.x = 0; cam.y = 0; sf.repaintAll();
+      return r;
+    `);
+    check('an imported PDF keeps the document itself, once, and each page knows which page of it it is',
+      sp.refs.length === 2 && sp.refs.every((x) => x && /^[0-9a-f]{64}\.bin$/.test(x.id)) && sp.refs[0].id === sp.refs[1].id && sp.refs[0].page === 1 && sp.refs[1].page === 2 && sp.have && sp.have[sp.refs[0].id] === true,
+      JSON.stringify({ refs: sp.refs, have: sp.have }));
+    check('zoomed in, the page on screen is drawn again from the PDF and its letters come out crisp, not as enlarged pixels',
+      sp.on.renders >= 1 && sp.on.drawn >= 1 && sp.on.state.tiles >= 1 && sp.on.dark > 200 && sp.off.dark > 200 && sp.on.soft < sp.off.soft * 0.6,
+      'switched off: ' + JSON.stringify(sp.off) + ' | on: ' + JSON.stringify(sp.on));
+    check('switched off in Settings, the page is the picture it always was and nothing is drawn again',
+      sp.off.renders === 0 && sp.off.drawn === 0 && sp.off.state.tiles === 0, JSON.stringify(sp.off));
+    check('an export draws what it always drew, and zooming out to where the picture is enough asks for nothing',
+      sp.export.drawn === 0 && sp.export.renders === 0 && sp.export.wanted === 0 && sp.out.renders === 0 && sp.out.wanted === 0,
+      'export: ' + JSON.stringify(sp.export) + ' zoomed out: ' + JSON.stringify(sp.out));
+    check('a pen on the board comes first: nothing is drawn while it is down, and the sharp page follows once it lifts',
+      sp.pen.whileDown.renders === 0 && sp.pen.whileDown.wanted >= 1 && !sp.pen.whileDown.running && sp.pen.whileDown.pens === 1 && sp.pen.afterLift >= 1 && sp.pen.pens === 0,
+      JSON.stringify(sp.pen));
+    check('the sharp page eases in over a fifth of a second instead of snapping in, then the board goes quiet again',
+      sp.fade.fadingAtFirst === 1 && sp.fade.frames >= 2 && sp.fade.frames <= 40 && sp.fade.fadingAfter === 0 && sp.fade.framesOnceIn === 0, JSON.stringify(sp.fade));
+    check('a pen going down mid-fade ends the fade there and nothing repaints under the pen',
+      sp.penFade.midFade === 1 && sp.penFade.fadingOnDown === 0 && sp.penFade.framesWhileDown === 0, JSON.stringify(sp.penFade));
+    check('the sharp drawings stay inside their memory budget', sp.budget > 0 && sp.budget <= 24e6, 'pixels held: ' + sp.budget);
+    check('a .gazboard file carries the PDF once inside it; the board saved here only names it',
+      Array.isArray(sp.carried) && sp.carried.length === 1 && sp.carried[0].ok && sp.carried[0].len > 1000 && /^data:application\/pdf;base64,/.test(sp.carried[0].pdf) && sp.savedOnly,
+      JSON.stringify(sp.carried) + ' saved board carries none: ' + sp.savedOnly);
+    check('opened on a machine that never had the PDF, the page is drawn sharp from what the file brought, then filed there on save',
+      sp.arrived.held >= 1 && sp.arrived.ref && !sp.arrived.storeHasPdfs && sp.arrivedDrawn >= 1 && sp.filed.same && sp.filed.have[sp.refs[0].id] === true
+        && sp.disk && !sp.disk.pdfs && sp.disk.refs.length === 2 && sp.disk.refs.every(Boolean),
+      JSON.stringify({ arrived: sp.arrived, drawn: sp.arrivedDrawn, filed: sp.filed, disk: sp.disk }));
+    check('a scanned page stays a picture: nothing to draw again, so no PDF is kept', sp.scan.length === 1 && sp.scan[0] === null, JSON.stringify(sp.scan));
+    check('a page whose PDF cannot be found shows its picture, tries once and leaves it there',
+      sp.lost.broken.includes('0'.repeat(64) + '.bin') && sp.lost.renders === 0 && sp.lost.failed === 1 && sp.lost.tiles === 0, JSON.stringify(sp.lost));
+    check('opening another board lets go of the drawings and the open PDFs', sp.cleared.tiles === 0 && sp.cleared.docs === 0 && sp.cleared.px === 0, JSON.stringify(sp.cleared));
+  }
+
   /* ---- errors ---- */
   const errs = await js(`return window.__errors || [];`);
   check('no uncaught renderer errors', errs.length === 0, errs.slice(0, 3).join(' | '));

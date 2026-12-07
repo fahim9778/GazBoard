@@ -25,8 +25,9 @@ async function renderPageTo(page, scale) {
  * opened once and reused - the page picker renders thumbnails and then the
  * chosen pages at full size from this same handle.
  */
-export async function openPdf(data) {
-  const pdf = await pdfjsLib.getDocument({
+/** The pdf.js document itself, for the code that redraws imported pages sharply (sharppdf.js). */
+export function loadPdfDocument(data) {
+  return pdfjsLib.getDocument({
     data,
     cMapUrl: BASE + 'cmaps/',
     cMapPacked: true,
@@ -34,16 +35,32 @@ export async function openPdf(data) {
     disableAutoFetch: false,
     isEvalSupported: false
   }).promise;
+}
+
+/*
+ * The drawing operations that make a page worth redrawing from the PDF: text
+ * and lines. A page made of nothing but a picture (a scan, a photo) has none,
+ * and redrawing it larger would only enlarge the same picture.
+ */
+const VECTOR_OPS = new Set(['showText', 'showSpacedText', 'nextLineShowText', 'nextLineSetSpacingShowText',
+  'constructPath', 'stroke', 'fill', 'eoFill', 'fillStroke', 'eoFillStroke', 'closeStroke', 'closeFillStroke',
+  'closeEOFillStroke', 'shadingFill'].map((k) => pdfjsLib.OPS[k]).filter((v) => v !== undefined));
+
+export async function openPdf(data) {
+  const pdf = await loadPdfDocument(data);
 
   return {
     numPages: pdf.numPages,
 
     /** @returns {Promise<{dataUrl,width,height,page}>} */
-    async render(pageNo, scale = 2, type = 'image/png', quality) {
+    async render(pageNo, scale = 2, type = 'image/png', quality, { vector = false } = {}) {
       const page = await pdf.getPage(pageNo);
       const { canvas, width, height } = await renderPageTo(page, scale);
+      // asked straight after drawing it, pdf.js still has the page's operations to hand
+      let hasVector;
+      if (vector) { try { hasVector = (await page.getOperatorList()).fnArray.some((fn) => VECTOR_OPS.has(fn)); } catch { hasVector = false; } }
       page.cleanup();
-      return { dataUrl: canvas.toDataURL(type, quality), width, height, page: pageNo };
+      return { dataUrl: canvas.toDataURL(type, quality), width, height, page: pageNo, vector: hasVector };
     },
 
     /** Small preview for the page picker. */
@@ -54,6 +71,16 @@ export async function openPdf(data) {
       const { canvas } = await renderPageTo(page, scale);
       page.cleanup();
       return canvas.toDataURL('image/jpeg', 0.72);
+    },
+
+    /** Whether the page has text or lines of its own, rather than only pictures. */
+    async hasVector(pageNo) {
+      try {
+        const page = await pdf.getPage(pageNo);
+        const list = await page.getOperatorList();
+        page.cleanup();
+        return list.fnArray.some((fn) => VECTOR_OPS.has(fn));
+      } catch { return false; }
     },
 
     destroy() { return pdf.destroy(); }

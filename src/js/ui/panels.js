@@ -1392,6 +1392,8 @@ export function createPanels(app) {
           window.board?.importTakesBytes ? row(t('Animated slides come in after the last click'), mkToggle(() => s.slidesFinalLook !== false, (v) => { s.slidesFinalLook = v; app.saveSettings(); }),
             t('On (default): each slide comes in the way it looks once every click is done — what fades out is gone, what moves is where it stops, what grows is full size. Off: the slide as it is before the first click, with everything on it at once.'))
             : null,
+          row(t('Sharp document pages when zoomed in'), mkToggle(() => s.sharpPdf !== false, (v) => { s.sharpPdf = v; app.saveSettings(); app.surface.repaintAll(); }),
+            t('On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.')),
           // Windows desktop only: Office is driven through Windows itself, so elsewhere the switch would do nothing.
           (window.board?.importTakesBytes && /Windows/i.test(navigator.userAgent || '')) || window.__gazboardShowOfficeRow === true
             ? row(t('Import with Microsoft Office (beta)'), mkToggle(() => s.officeImport === true, (v) => { s.officeImport = v; app.saveSettings(); }),

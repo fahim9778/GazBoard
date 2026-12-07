@@ -1368,5 +1368,12 @@
  "Could not open that page: {error}": "Diese Seite ließ sich nicht öffnen: {error}",
  "Colour under the lines": "Unter den Linien ausmalen",
  "Colour now goes under the lines of this picture": "Farbe liegt jetzt unter den Linien dieses Bildes",
- "Colour goes on top of this picture again": "Farbe liegt wieder über diesem Bild"
+ "Colour goes on top of this picture again": "Farbe liegt wieder über diesem Bild",
+ "Print…": "Drucken…",
+ "Print": "Drucken",
+ "Printing straight from GazBoard is not available here - export a PDF and print that instead": "Direktes Drucken aus GazBoard ist hier nicht möglich - exportiere ein PDF und drucke das",
+ "Could not print: {error}": "Drucken nicht möglich: {error}",
+ "Getting it ready to print": "Wird für den Druck vorbereitet",
+ "Sharp document pages when zoomed in": "Scharfe Dokumentseiten beim Zoomen",
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "Ein (Standard): Wenn Sie in eine importierte PDF-, Word- oder PowerPoint-Seite zoomen, werden Text und Linien neu aus dem Dokument selbst gezeichnet und bleiben in jeder Größe scharf. Aus: Die Seite ist das beim Import aufgenommene Bild, wie bisher."
 }

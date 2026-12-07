@@ -1,5 +1,6 @@
 // Export chosen library boards without opening them or changing the active board.
 import { exportable, safeName } from './export.js';
+import { withPdfs } from './sharppdf.js';
 import { t } from './i18n.js';
 
 let zipLibrary;
@@ -31,7 +32,7 @@ export async function exportBoards(app, ids) {
     let name = base + '.gazboard', suffix = 2;
     while (names.has(name.toLowerCase())) name = `${base} (${suffix++}).gazboard`;
     names.add(name.toLowerCase());
-    files.push({ name, content: JSON.stringify(exportable(doc)) });
+    files.push({ name, content: JSON.stringify(await withPdfs(exportable(doc))) });
   }
   const multiple = files.length > 1;
   const path = await window.board.saveDialog({

@@ -4,6 +4,7 @@ import { pageRects, pageIndexForBox, offsetIntoRect, nearestPageIndex, todayStam
 import { uid } from './core/util.js';
 import { boundsOf } from './core/store.js';
 import { openPdf } from './importers/pdf.js';
+import { keepPdf } from './sharppdf.js';
 import { fixDeckBytes } from './importers/slidemedia.js';
 import { choosePages } from './ui/pagepicker.js';
 import { t } from './i18n.js';
@@ -362,6 +363,19 @@ export async function insertDocument(app, filePath, opts = {}) {
 
     progress.update(0.2, res.engine === 'msoffice' ? t('Converted with Microsoft Office — reading pages…')
       : res.engine === 'libreoffice' ? t('Converted with LibreOffice — reading pages…') : t('Reading pages…'));
+    /*
+     * A copy of the PDF itself, kept so its pages can be drawn sharp when zoomed
+     * into (sharppdf.js). Taken before pdf.js is handed the bytes, which it
+     * keeps for itself.
+     */
+    let original = null;
+    if (app.settings.sharpPdf !== false && res.data) {
+      try {
+        const d = res.data;
+        original = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength))
+          : d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : null;
+      } catch { original = null; }
+    }
     doc = await openPdf(res.data);
     const total = doc.numPages;
     if (!total) { progress.close(); app.toast(t('No pages found in that document')); return null; }
@@ -388,10 +402,16 @@ export async function insertDocument(app, filePath, opts = {}) {
     const rendered = [];
     for (let i = 0; i < pages.length; i++) {
       render.update((i + 1) / pages.length, t('Rendering page {page} ({n} of {total})…', { page: pages[i], n: i + 1, total: pages.length }));
-      rendered.push(await doc.render(pages[i], opts.quality ?? app.settings.importQuality ?? 2));
+      rendered.push(await doc.render(pages[i], opts.quality ?? app.settings.importQuality ?? 2, 'image/png', undefined, { vector: !!original }));
     }
     await doc.destroy();
     doc = null;
+
+    // the PDF is filed once, and only when some page has text or lines to draw again: a scan stays pictures
+    let pdfId = null;
+    if (original && rendered.some((p) => p.vector)) pdfId = await keepPdf(original);
+    original = null;
+    if (pdfId) for (const p of rendered) if (p.vector) p.pdf = { id: pdfId, page: p.page };
 
     const { objs, pages: padPages, focus } = layoutPages(app, rendered, { name, layout, multiPage: total > 1 });
     // growing the pad and filling it are one commit, so one undo removes both
@@ -422,7 +442,8 @@ function layoutPages(app, rendered, { name, layout, multiPage }) {
     x: box.x, y: box.y, w: box.w, h: box.h,
     rotation: 0, src: p.dataUrl,
     name, label: multiPage ? t('{name} — page {page}', { name, page: p.page }) : name,
-    docSource: name, docPage: p.page
+    docSource: name, docPage: p.page,
+    ...(p.pdf ? { pdf: { ...p.pdf } } : {})
   });
 
   // On a pad, an imported document becomes pages of the pad - one sheet each,

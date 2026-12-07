@@ -1,13 +1,21 @@
 // The canvas view: sizing, the draw loop, culling, overlays.
 
 import { Camera } from './camera.js';
-import { drawLineArtOver, isLineArt, getImage, drawBackground, drawRuling, drawObject, drawSelection, drawMemberOutline, drawLockBadge, drawGroupHint, drawLockedOutline, FONT, setDarkBoard, isDarkBoard, faceOf, inkPaint, setPageColor, setPaintBand } from './render.js';
+import { drawLineArtOver, isLineArt, getImage, drawBackground, drawRuling, drawObject, drawSelection, drawMemberOutline, drawLockBadge, drawGroupHint, drawLockedOutline, FONT, setDarkBoard, isDarkBoard, faceOf, inkPaint, setPageColor, setPaintBand, sharpCanvases } from './render.js';
 import { worldBounds, boundsOf } from './store.js';
 import { pageRects, pageIndexForBox, pageIndexForBoxIn, stripBounds } from './pages.js';
 import { boxesIntersect, wrapText } from './util.js';
 import { quoteFor } from './quotes.js';
 import { currentLanguage } from '../i18n.js';
 import { route as connectorRoute, midPoint } from './connectors.js';
+
+/*
+ * A canvas the board on screen is painted into - the only kind an imported PDF
+ * page is drawn sharply on (see sharppdf.js). Off unless the app asks for it,
+ * so a surface made for an export or a thumbnail - or a recording borrowing
+ * these methods on an object of its own - paints as it always has.
+ */
+function sharpen(owner, c) { if (owner && owner.sharp === true && c) sharpCanvases.add(c); return c; }
 
 export class Surface {
   /**
@@ -25,6 +33,9 @@ export class Surface {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: !!opts.lowLatency });
     this.store = store;
+    // the board on screen: imported PDF pages may be drawn sharply on its canvases (see _sharp)
+    this.sharp = !!opts.sharp;
+    if (this.sharp) sharpCanvases.add(canvas);
     this.cam = new Camera();
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.width = 0; this.height = 0;
@@ -186,7 +197,7 @@ export class Surface {
     if (Math.abs(dx) > bw * 0.5 || Math.abs(dy) > bh * 0.5) return false;   // most of it is new: paint it all
     let c = this._inkSpare;
     if (!c || c === src || c.width !== bw || c.height !== bh) {
-      c = document.createElement('canvas');
+      c = sharpen(this, document.createElement('canvas'));
       c.width = bw; c.height = bh;
     }
     const g = c.getContext('2d');
@@ -405,7 +416,7 @@ export class Surface {
       JSON.stringify(bg), JSON.stringify(pages)].join('|');
     let p = this._paper;
     if (!p || p.key !== key) {
-      const c = (p && p.canvas) || document.createElement('canvas');
+      const c = (p && p.canvas) || sharpen(this, document.createElement('canvas'));
       if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
       const g = c.getContext('2d', { alpha: false });
       g.setTransform(d, 0, 0, d, 0, 0);
@@ -654,7 +665,7 @@ export class Surface {
      */
     let c = this._inkCanvas;
     if (!c || c.width !== bw || c.height !== bh) {
-      c = document.createElement('canvas');
+      c = sharpen(this, document.createElement('canvas'));
       c.width = bw; c.height = bh;
       this._inkCanvas = c;
     }
@@ -747,7 +758,7 @@ export class Surface {
     const bw = Math.max(1, Math.round(this.width * this.dpr)), bh = Math.max(1, Math.round(this.height * this.dpr));
     let c = this[name];
     if (!c || c.width !== bw || c.height !== bh) {
-      c = document.createElement('canvas');
+      c = sharpen(this, document.createElement('canvas'));
       c.width = bw; c.height = bh;
       this[name] = c;
     }
@@ -940,7 +951,7 @@ export class Surface {
     const W = ctx.canvas.width, H = ctx.canvas.height;
     let layer = this._ghostLayer;
     if (!layer || layer.width !== W || layer.height !== H) {
-      layer = this._ghostLayer = document.createElement('canvas');
+      layer = this._ghostLayer = sharpen(this, document.createElement('canvas'));
       layer.width = W; layer.height = H;
     }
     const g = layer.getContext('2d');

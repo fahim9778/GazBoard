@@ -45,8 +45,9 @@ import { RadialMenu } from './ui/radial.js';
 import { closePopover, popoverOpen, openPopover, h } from './ui/popover.js';
 import { icon } from './ui/icons.js';
 import { PENS, penById, rememberPen, heldPenId, FONTS } from './ui/palettes.js';
-import { exportPng, exportSvg, exportPdf, saveBoardFile, openBoardFile, exportable } from './export.js';
+import { exportPng, exportSvg, exportPdf, saveBoardFile, openBoardFile, exportable, printBoard } from './export.js';
 import { boardThumb, boardPicture, boardPictureGently } from './ui/thumb.js';
+import { initSharpPdf, forgetDrawings, adoptPdfs, filePdfs } from './sharppdf.js';
 import { stringifyGently, pause as gentlePause, SLICE_MS } from './core/gentle.js';
 import {
   pickAndInsertDocument, pickAndInsertImage, insertDocument,
@@ -91,7 +92,7 @@ export const DEFAULT_SETTINGS = {
   showGroupOutlines: true,
   // a Stoic line under "Happy Inking !!" on an empty board, never on the board itself (core/quotes.js)
   stoicQuotes: true,
-  edgePan: true, importQuality: 2, lowLatencyInk: false, inkTrail: false, drawAhead: false, boardsPage: true, mathSize: 36, officeImport: false, slidesFinalLook: true, patternSpacing: 40, pageDate: true, pageStrip: false, laserColor: '#ff2d2d',
+  edgePan: true, importQuality: 2, sharpPdf: true, lowLatencyInk: false, inkTrail: false, drawAhead: false, boardsPage: true, mathSize: 36, officeImport: false, slidesFinalLook: true, patternSpacing: 40, pageDate: true, pageStrip: false, laserColor: '#ff2d2d',
   // My boards' folders: a catalogue on this device, never inside a board (core/folders.js)
   folders: [], boardFolders: {},
   /*
@@ -246,7 +247,10 @@ class App {
     // Before the Surface exists, so the very first frame is already the right
     // colour rather than a white flash that corrects itself a moment later.
     this.applyTheme();
-    this.surface = new Surface(document.getElementById('c'), this.store, { lowLatency: !!this.settings.lowLatencyInk });
+    this.surface = new Surface(document.getElementById('c'), this.store, { lowLatency: !!this.settings.lowLatencyInk, sharp: true });
+    // imported document pages drawn again from the document when zoomed into (sharppdf.js)
+    initSharpPdf({ isOn: () => this.settings.sharpPdf !== false, repaint: () => this.surface.repaintAll() });
+    this.store.subscribe((why) => { if (why === 'load') forgetDrawings(); });
     this.pageStrip = new PageStrip(this);
     this.surface.showGroupOutlines = this.settings.showGroupOutlines !== false;
     this.surface.showQuote = this.settings.stoicQuotes !== false;
@@ -746,6 +750,8 @@ class App {
    */
   async externaliseAssets(doc) {
     if (!doc || !Array.isArray(doc.objects) || !window.board.assets) return doc;
+    // the PDFs behind imported pages go into the same store, and the board is written without carrying them
+    try { doc = await filePdfs(doc, { live: (id) => this.store.get(id) }); } catch { /* the pages are pictures either way */ }
 
     /*
      * An assetId proves the picture was filed once, SOMEWHERE. It does not
@@ -1234,7 +1240,8 @@ class App {
     // A board asked for by name is what the person wants to see: the My boards
     // page, if it is up, steps aside for it.
     if (!opts.startup && this.panels?.page) this.panels.close();
-    data = await this.resolveAssets(data);
+    // a board that arrived carrying its PDFs (a .gazboard file): held until it is saved here
+    data = adoptPdfs(await this.resolveAssets(data));
     this.store.load(data);
     if (this.store.repaired) this.toast(this.store.repaired === 1
       ? t('A table in this board had an impossible size and has been mended')
@@ -2712,6 +2719,12 @@ class App {
       case 'edit.inkToText': return convertInkToText(this, { uid });
       case 'export.svg': this.exportSvgWithLinks(); break;
       case 'export.pdf': this.exportPdfWithSetup(); break;
+      case 'board.print': {
+        // Android's WebView has no print dialog to hand the sheets to: a PDF is the way to paper there
+        if (!this.canPrint()) { this.toast(t('Printing straight from GazBoard is not available here - export a PDF and print that instead'), 'help', 5000); break; }
+        printBoard(this).catch((e) => this.toast(t('Could not print: {error}', { error: e?.message || e })));
+        break;
+      }
       case 'view.fitPage': this.fitToPage(this.currentPageIndex()); break;
       case 'view.fitAllPages': this.fitToAllPages(); break;
       case 'page.add': this.addPage(); break;
@@ -4030,6 +4043,9 @@ class App {
     return exportPdf(this, { ...opts, linked });
   }
 
+  /** Can this device hand sheets to a print dialog? Not inside Android's WebView. */
+  canPrint() { return document.documentElement?.dataset.platform !== 'android' && typeof window.print === 'function'; }
+
   showProgress(title, text) {
     const overlay = document.getElementById('overlay');
     const card = document.getElementById('overlayCard');
@@ -4433,7 +4449,7 @@ class App {
       [t('Next / previous page while presenting'), t('Page Down / Page Up, or the arrows')],
       [t('Lift an answer cover'), t('Tap it with the pen, a finger or the laser')],
       ['h', t('Files')],
-      [t('New board'), 'Ctrl+N'], [t('Open board'), 'Ctrl+O'], [t('Save a copy'), 'Ctrl+S'],
+      [t('New board'), 'Ctrl+N'], [t('Open board'), 'Ctrl+O'], [t('Save a copy'), 'Ctrl+S'], [t('Print'), 'Ctrl+P'],
       [t('Insert image or document'), t('Drag a file onto the canvas')]
     ];
     const grid = h('div', { class: 'sc-grid' });
@@ -4953,6 +4969,9 @@ class App {
       if (k === 'o') { e.preventDefault(); this.command('board.open'); return; }
       if (k === 'n') { e.preventDefault(); this.command('board.new'); return; }
       if (k === 'r') { e.preventDefault(); this.command('ruler'); return; }
+      if (k === 'p' && !e.shiftKey && !e.altKey) { e.preventDefault(); this.command('board.print'); return; }
+      // in a browser these open the bookmarks, page info and page source - nothing a board needs
+      if ((e.code === 'KeyB' || e.code === 'KeyI' || e.code === 'KeyU') && !e.altKey) { e.preventDefault(); return; }
       if (k === '0') { e.preventDefault(); this.command('zoomReset'); return; }
       if (k === '=' || k === '+') { e.preventDefault(); this.command('zoomIn'); return; }
       if (k === '-') { e.preventDefault(); this.command('zoomOut'); return; }

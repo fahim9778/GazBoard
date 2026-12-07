@@ -345,6 +345,12 @@ export class TextEditor {
       if (this.mention?.open && !e.isComposing && this.mention.key(e)) { e.preventDefault(); return; }
       // Ctrl+Shift+V: the words only, whatever they looked like where they came from.
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'V' || e.key === 'v')) this._plainPaste = true;
+      // Bold, italic, underline: done here rather than left to the browser, which in Firefox opens the
+      // bookmarks, page info or the page's source instead. By key position, so it works on any keyboard layout.
+      const fmt = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[e.code];
+      if (fmt) { e.preventDefault(); this.format(fmt); updateSelectionBar(app, true); return; }
+      // Ctrl+P prints the board, not the page around it - the words being typed go in first
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP') { e.preventDefault(); this.commit(); app.command('board.print'); return; }
       if (e.key === 'Escape') { e.preventDefault(); this.cancel(); app.surface.canvas.focus(); }
       else if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey) && !e.isComposing) {
         // A new line, never a new block - the board has no paragraphs to give it.

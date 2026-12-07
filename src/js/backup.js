@@ -13,6 +13,7 @@
 // cannot cost anybody their work.
 
 import { exportable, safeName } from './export.js';
+import { withPdfs } from './sharppdf.js';
 import { uid } from './core/util.js';
 import { t } from './i18n.js';
 import { h } from './ui/popover.js';
@@ -115,7 +116,7 @@ export async function backupAllBoards(app, { pathFor } = {}) {
       let name = base + '.gazboard', n = 2;
       while (names.has(name.toLowerCase())) name = `${base} (${n++}).gazboard`;
       names.add(name.toLowerCase());
-      zip.file('boards/' + name, JSON.stringify(exportable(doc)));
+      zip.file('boards/' + name, JSON.stringify(await withPdfs(exportable(doc))));
       entries.push({ id: doc.id, name: doc.name || '', file: 'boards/' + name, modified: doc.modified || 0 });
       toast.set(t('Backing up {done} of {total}…', { done: i + 1, total: ids.length }), (i + 1) / ids.length * 0.8);
       // let the pen and the screen have a turn between boards

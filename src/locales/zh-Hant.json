@@ -1368,5 +1368,12 @@
  "Could not open that page: {error}": "無法開啟該頁面：{error}",
  "Colour under the lines": "在線條下方上色",
  "Colour now goes under the lines of this picture": "顏色現在會在這張圖片的線條下方",
- "Colour goes on top of this picture again": "顏色又會蓋在這張圖片上方"
+ "Colour goes on top of this picture again": "顏色又會蓋在這張圖片上方",
+ "Print…": "列印…",
+ "Print": "列印",
+ "Printing straight from GazBoard is not available here - export a PDF and print that instead": "此處無法直接從 GazBoard 列印 - 請匯出 PDF 後再列印",
+ "Could not print: {error}": "無法列印：{error}",
+ "Getting it ready to print": "正在準備列印",
+ "Sharp document pages when zoomed in": "放大時文件頁面保持清晰",
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "開啟（預設）：放大匯入的 PDF、Word 或 PowerPoint 頁面時，文字和線條會依文件本身重新繪製，任何大小都清晰。關閉：頁面就是匯入時拍下的圖片，和以前一樣。"
 }

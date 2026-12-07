@@ -1368,5 +1368,12 @@
  "Could not open that page: {error}": "تعذّر فتح هذه الصفحة: {error}",
  "Colour under the lines": "التلوين تحت الخطوط",
  "Colour now goes under the lines of this picture": "الألوان الآن تحت خطوط هذه الصورة",
- "Colour goes on top of this picture again": "الألوان فوق هذه الصورة مرة أخرى"
+ "Colour goes on top of this picture again": "الألوان فوق هذه الصورة مرة أخرى",
+ "Print…": "طباعة…",
+ "Print": "طباعة",
+ "Printing straight from GazBoard is not available here - export a PDF and print that instead": "الطباعة مباشرة من GazBoard غير متاحة هنا - صدّر ملف PDF واطبعه بدلًا من ذلك",
+ "Could not print: {error}": "تعذّرت الطباعة: {error}",
+ "Getting it ready to print": "جارٍ التجهيز للطباعة",
+ "Sharp document pages when zoomed in": "صفحات مستندات واضحة عند التكبير",
+ "On (default): zoom into an imported PDF, Word or PowerPoint page and its text and lines are drawn again from the document itself, so they stay crisp at any size. Off: the page is the picture taken when it was imported, as before.": "تشغيل (افتراضي): عند تكبير صفحة مستوردة من PDF أو Word أو PowerPoint تُرسم نصوصها وخطوطها من جديد من المستند نفسه، فتبقى واضحة بأي حجم. إيقاف: تبقى الصفحة الصورة الملتقطة عند الاستيراد، كما كانت."
 }
