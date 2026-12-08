@@ -464,11 +464,11 @@ footer .fbrand img { border-radius: 6px; }
 .roll--ink > span.is-off { transform: translateY(-110%); }
 
 /* file words: a slow, calm glide you can actually watch */
-.roll--ink > span { transition: transform .9s cubic-bezier(.45,.05,.25,1), opacity .7s ease-in-out; }
-.roll--ink { transition: width .9s cubic-bezier(.45,.05,.25,1); }
+.roll--ink > span { transition: transform .85s cubic-bezier(.45,.05,.25,1), opacity .7s ease-in-out; }
+.roll--ink { transition: width .85s cubic-bezier(.45,.05,.25,1); }
 
 /* headline word: a calm glide so you can watch it roll upward, like a counter */
-.roll:not(.roll--ink) > span { transition: transform .8s cubic-bezier(.4,0,.2,1), opacity .65s ease; transform: translateY(120%); }
+.roll:not(.roll--ink) > span { transition: transform .85s cubic-bezier(.45,.05,.25,1), opacity .7s ease-in-out; transform: translateY(120%); }
 .roll:not(.roll--ink) > span.is-on { transform: none; }
 .roll:not(.roll--ink) > span.is-off { transform: translateY(-120%); }
 
@@ -532,3 +532,8 @@ a.stat:active, a.stat.is-down {
   100% { outline: 4px solid transparent; outline-offset: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { #device-card.flash { animation-duration: 1.6s; } }
+
+/* other devices: all five panels share one cell, so the section never changes height when you switch tabs */
+.dev-stack { display: grid; }
+.dev-stack > .dev-panel { grid-area: 1 / 1; align-self: start; min-width: 0; }
+.dev-stack > .dev-panel[hidden] { display: block !important; visibility: hidden; pointer-events: none; }

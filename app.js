@@ -337,7 +337,7 @@
   paint();
 
   // Rotating words: the headline verb, and the kinds of files you can drop in.
-  function rotate(id, ms, fitWidth) {
+  function rotate(id, ms, fitWidth, offset) {
     var box = document.getElementById(id);
     if (!box) return;
     var words = box.children, i = 0;
@@ -347,7 +347,7 @@
     fit();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
     window.addEventListener('resize', fit);
-    setInterval(function () {
+    function step() {
       if (document.hidden) return;
       var cur = words[i];
       i = (i + 1) % words.length;
@@ -355,10 +355,13 @@
       words[i].className = 'is-on';
       fit();
       setTimeout(function () { cur.className = ''; }, ms > 2000 ? 1300 : 420);
-    }, calm ? ms * 1.6 : ms);
+    }
+    var every = calm ? ms * 1.6 : ms;
+    setTimeout(function () { setInterval(step, every); }, (offset || 0) * (calm ? 1.6 : 1));
   }
-  rotate('roll', 2800, false);
-  rotate('roll2', 3700, true);
+  // both lines turn at the same pace; the second starts half a beat later so they do not flip together
+  rotate('roll', 3200, false, 0);
+  rotate('roll2', 3200, true, 1600);
 
   function initTabs(groupId, panelPrefix, startName) {
     var group = document.getElementById(groupId);
