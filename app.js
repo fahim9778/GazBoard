@@ -357,7 +357,7 @@
       setTimeout(function () { cur.className = ''; }, ms > 2000 ? 1300 : 420);
     }, calm ? ms * 1.6 : ms);
   }
-  rotate('roll', 3400, false);
+  rotate('roll', 2800, false);
   rotate('roll2', 3700, true);
 
   function initTabs(groupId, panelPrefix, startName) {

@@ -468,7 +468,7 @@ footer .fbrand img { border-radius: 6px; }
 .roll--ink { transition: width .9s cubic-bezier(.45,.05,.25,1); }
 
 /* headline word: a calm glide so you can watch it roll upward, like a counter */
-.roll:not(.roll--ink) > span { transition: transform .95s cubic-bezier(.4,0,.2,1), opacity .75s ease; transform: translateY(120%); }
+.roll:not(.roll--ink) > span { transition: transform .8s cubic-bezier(.4,0,.2,1), opacity .65s ease; transform: translateY(120%); }
 .roll:not(.roll--ink) > span.is-on { transform: none; }
 .roll:not(.roll--ink) > span.is-off { transform: translateY(-120%); }
 
