@@ -143,7 +143,9 @@
   function setLink(el, spec) {
     el.href = spec.href || assetHref(spec.kind);
     if (spec.kind || spec.icon === 'web') el.dataset.tip = '1'; else delete el.dataset.tip;
-    if (spec.icon === 'web') { el.target = '_blank'; el.rel = 'noopener'; }
+    // stores, the web app and other outside pages open in a new tab; file downloads stay put
+    if (!spec.kind && el.origin !== location.origin) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+    else { el.removeAttribute('target'); el.removeAttribute('rel'); }
     el.textContent = '';
     if (spec.icon) el.appendChild(icon(spec.icon));
     el.appendChild(document.createTextNode(spec.label));
@@ -245,6 +247,11 @@
   // ----- wiring -----
   Array.prototype.forEach.call(document.querySelectorAll('[data-icon]'), function (el) { el.insertBefore(icon(el.dataset.icon), el.firstChild); });
   render();
+  // every other outside link on the page (web app, Microsoft Store, Google Play, GitHub) opens in a new tab too
+  Array.prototype.forEach.call(document.querySelectorAll('a[href^="http"]'), function (l) {
+    if (l.hasAttribute('data-asset') || l.id === 'primary' || l.closest('.more') || l.origin === location.origin) return;
+    l.target = '_blank'; l.rel = 'noopener noreferrer';
+  });
   function lastGoodRelease() {
     try { var c = JSON.parse(localStorage.getItem('gazboard-release-v2') || 'null'); return c && c.d ? c.d : null; } catch (e) { return null; }
   }
@@ -351,7 +358,7 @@
     }, calm ? ms * 1.6 : ms);
   }
   rotate('roll', 3400, false);
-  rotate('roll2', 4800, true);
+  rotate('roll2', 3700, true);
 
   function initTabs(groupId, panelPrefix, startName) {
     var group = document.getElementById(groupId);

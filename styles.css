@@ -459,13 +459,13 @@ footer .fbrand img { border-radius: 6px; }
 /* file words: a slower, clearly visible roll — the old word lifts up and out, the next one rises in from below */
 .roll--ink > span { transition: transform .75s cubic-bezier(.45,0,.2,1), opacity .6s ease; }
 .roll--ink { transition: width .75s cubic-bezier(.45,0,.2,1); }
-.roll--ink > span { transform: translateY(135%); }
+.roll--ink > span { transform: translateY(110%); }
 .roll--ink > span.is-on { transform: none; }
-.roll--ink > span.is-off { transform: translateY(-135%); }
+.roll--ink > span.is-off { transform: translateY(-110%); }
 
 /* file words: a slow, calm glide you can actually watch */
-.roll--ink > span { transition: transform 1.15s cubic-bezier(.4,0,.2,1), opacity .9s ease; }
-.roll--ink { transition: width 1.15s cubic-bezier(.4,0,.2,1); }
+.roll--ink > span { transition: transform .9s cubic-bezier(.45,.05,.25,1), opacity .7s ease-in-out; }
+.roll--ink { transition: width .9s cubic-bezier(.45,.05,.25,1); }
 
 /* headline word: a calm glide so you can watch it roll upward, like a counter */
 .roll:not(.roll--ink) > span { transition: transform .95s cubic-bezier(.4,0,.2,1), opacity .75s ease; transform: translateY(120%); }
