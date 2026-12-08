@@ -24,7 +24,22 @@
   <link rel="icon" href="assets/img/favicon.png" type="image/png">
   <link rel="stylesheet" href="styles.css?v=9">
   <script>
-    try { var t = localStorage.getItem('gazboard-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+    /* Theme, decided before the page paints so there is no flash:
+       1. a choice made with the moon/sun button (kept for 12 hours),
+       2. else the device's own dark setting,
+       3. else the visitor's local time: dark from 7pm to 6am, light the rest of the day. */
+    (function () {
+      function pick() {
+        var t, a;
+        try { t = localStorage.getItem('gazboard-theme'); a = +localStorage.getItem('gazboard-theme-at'); } catch (e) {}
+        if ((t === 'dark' || t === 'light') && a && Date.now() - a < 432e5) return t;
+        if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+        var h = new Date().getHours();
+        return (h >= 19 || h < 6) ? 'dark' : 'light';
+      }
+      window.gazPickTheme = pick;
+      document.documentElement.dataset.theme = pick();
+    })();
   </script>
 </head>
 <body>

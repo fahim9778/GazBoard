@@ -306,7 +306,7 @@
   // theme toggle
   var root = document.documentElement, btn = document.getElementById('theme');
   var moon = btn.querySelector('.icon-moon'), sun = btn.querySelector('.icon-sun');
-  function isDark() { var t = root.dataset.theme; return t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; }
+  function isDark() { return root.dataset.theme === 'dark'; }
   function paint() {
     var dark = isDark();
     moon.hidden = dark; sun.hidden = !dark;
@@ -316,9 +316,17 @@
   btn.addEventListener('click', function () {
     var next = isDark() ? 'light' : 'dark';
     root.dataset.theme = next;
-    try { localStorage.setItem('gazboard-theme', next); } catch (e) {}
+    try { localStorage.setItem('gazboard-theme', next); localStorage.setItem('gazboard-theme-at', String(Date.now())); } catch (e) {}
     paint();
   });
+  // follow the device setting and the clock while the page is open (a button choice wins for 12 hours)
+  function follow() {
+    var t = window.gazPickTheme ? window.gazPickTheme() : root.dataset.theme;
+    if (t !== root.dataset.theme) { root.dataset.theme = t; paint(); }
+  }
+  setInterval(follow, 300000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) follow(); });
+  try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', follow); } catch (e) {}
   paint();
 
   // Rotating words: the headline verb, and the kinds of files you can drop in.
