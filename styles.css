@@ -585,21 +585,29 @@ a.stat:active, a.stat.is-down {
   :root:not([data-theme]) .sticky .toggle-group button:not([aria-pressed="true"]):active { background: #c9caf5; color: #1a1630; }
 }
 
-/* ---------- top bar: fixed, tucked away until the mouse moves ---------- */
+/* ---------- top bar: always there, no hard line ---------- */
 :root { --bar-h: 70px; }
 .masthead {
   position: fixed; top: 0; left: 0; right: 0; z-index: 60; margin: 0;
   padding: 10px max(20px, calc((100% - 1100px) / 2));
-  background: color-mix(in oklab, var(--paper) 94%, transparent);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  border-bottom: 2px solid var(--ink);
-  transform: translateY(-105%);
-  transition: transform .42s var(--ease);
-  will-change: transform;
+  background: transparent;
+  transition: background-color .3s ease, box-shadow .3s ease;
 }
-.masthead.is-shown, .masthead:has(:focus-visible) { transform: none; }
-/* the bar no longer takes up room in the page, so the page keeps its own top spacing */
+/* once the page has moved, the bar gets a calm paper backdrop so text never runs into it; still no line */
+.masthead.is-stuck {
+  background: color-mix(in oklab, var(--paper) 90%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 16px -14px rgba(0, 0, 0, .28);
+}
 main { padding-top: var(--bar-h); }
-#device-card, #look, #all { scroll-margin-top: 16px; }
-@media (max-width: 520px) { :root { --bar-h: 62px; } .masthead { padding: 8px 14px; } }
+#device-card, #look, #all { scroll-margin-top: 84px; }
+@media (max-width: 520px) { :root { --bar-h: 62px; } .masthead { padding: 8px 14px; } #device-card, #look, #all { scroll-margin-top: 72px; } }
 @media (prefers-reduced-motion: reduce) { .masthead { transition: none; } }
+
+/* ---------- scrollbar: slim and invisible until the mouse moves or the page scrolls ---------- */
+html { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html.show-scroll { scrollbar-color: color-mix(in oklab, var(--ink) 38%, transparent) transparent; }
+html::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+html::-webkit-scrollbar-track { background: transparent; }
+html::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+html.show-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklab, var(--ink) 38%, transparent); }
