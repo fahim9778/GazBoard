@@ -537,3 +537,14 @@ a.stat:active, a.stat.is-down {
 .dev-stack { display: grid; }
 .dev-stack > .dev-panel { grid-area: 1 / 1; align-self: start; min-width: 0; }
 .dev-stack > .dev-panel[hidden] { display: block !important; visibility: hidden; pointer-events: none; }
+
+/* gallery: the three device galleries share one cell too, so switching tabs never moves the page */
+.gal-stack { display: grid; }
+.gal-stack > .gal { grid-area: 1 / 1; align-self: start; min-width: 0; }
+.gal-stack > .gal[hidden] { display: grid !important; visibility: hidden; pointer-events: none; }
+
+/* the numbers row keeps its place while GitHub answers, then fades in, so nothing below it moves */
+.stats { min-height: 36px; transition: opacity .35s ease; }
+.stats.is-wait { opacity: 0; visibility: hidden; }
+@media (max-width: 520px) { .stats { min-height: 32px; } }
+@media (prefers-reduced-motion: reduce) { .stats { transition: none; } }

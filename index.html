@@ -22,7 +22,11 @@
   <meta name="twitter:description" content="A free whiteboard that lives on your own device. No account needed.">
   <meta name="twitter:image" content="https://gazboard.ample.run/assets/img/og.png?v=7">
   <link rel="icon" href="assets/img/favicon.png" type="image/png">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="preload" href="assets/fonts/baloo-2-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=10">
   <script>
     /* Theme, decided before the page paints so there is no flash:
        1. a choice made with the moon/sun button (kept for 12 hours),
@@ -71,7 +75,7 @@
           </h1>
           <p class="lede lede--drop"><span class="lede-l1">Sketch, write, and drop in your</span> <span class="lede-l2"><span class="roll roll--ink" id="roll2" aria-hidden="true"><span class="is-on">slides</span><span>PDFs</span><span>Word files</span><span>images</span><span>Excel sheets</span><span>notes</span><span>diagrams</span></span><span class="sr">slides, PDFs, Word files, images, Excel sheets, notes or diagrams</span>.</span></p>
           <p class="lede lede--sub"><b class="em">You never need an account</b>, and everything stays on your own device.</p>
-          <p class="stats" id="stats" hidden>
+          <p class="stats is-wait" id="stats">
             <a class="stat" id="stat-stars" href="https://github.com/fahim9778/GazBoard/stargazers" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="currentColor"/></svg><b></b><span>stars on GitHub</span></a>
             <a class="stat" id="stat-dl" href="https://github.com/fahim9778/GazBoard/releases" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b></b><span>downloads</span></a>
           </p>
@@ -107,6 +111,7 @@
           <button type="button" role="tab" id="tab-tablet" aria-controls="panel-tablet" aria-selected="false" data-tab="tablet" tabindex="-1">Tablet</button>
           <button type="button" role="tab" id="tab-phone" aria-controls="panel-phone" aria-selected="false" data-tab="phone" tabindex="-1">Phone</button>
         </div>
+        <div class="gal-stack">
         <div class="gal gal--3" role="tabpanel" id="panel-desktop" aria-labelledby="tab-desktop">
             <figure class="shot ">
               <img src="assets/img/pens.jpg" width="1200" height="750" alt="GazBoard's pen tray: six pens, a highlighter and an eraser, with handwriting in several colors.">
@@ -148,6 +153,7 @@
               <img src="assets/img/phone-5.jpg" width="540" height="960" alt="GazBoard on a phone showing a small flowchart with boxes and arrows.">
               <figcaption>Flowcharts.</figcaption>
             </figure>
+        </div>
         </div>
       </section>
 
@@ -221,6 +227,6 @@
       </span>
     </div>
   </footer>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

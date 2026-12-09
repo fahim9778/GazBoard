@@ -235,8 +235,8 @@
       var el = document.getElementById(p[0]);
       if (usable(p[1])) { el.querySelector('b').textContent = p[1]; el.hidden = false; any = true; }
     });
-    if (any) box.hidden = false;
-  }, function () {});
+    if (any) box.classList.remove('is-wait');
+  }, function () { /* GitHub did not answer: the row stays empty and keeps its place, so nothing moves */ });
 
   // The quick tip stays tucked away until someone presses a download button in the card.
   document.getElementById('device-card').addEventListener('click', function (e) {
