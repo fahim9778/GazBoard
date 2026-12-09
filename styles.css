@@ -556,10 +556,15 @@ a.stat:active, a.stat.is-down {
   .gal--3 .shot:nth-child(2) { grid-column: 2; grid-row: 1; margin-top: 0; }
   .gal--3 .shot:nth-child(3) { grid-column: 2; grid-row: 2; margin-top: 0; }
   .gal--3 .shot figcaption { font-size: 19px; }
-  /* tablet: two big pictures that overlap a little, like prints laid on a desk */
-  .gal--2 { column-gap: 0; padding-top: 18px; }
-  .gal--2 .shot { padding: 14px; }
-  .gal--2 .shot:nth-child(1) { margin-right: -34px; z-index: 1; }
-  .gal--2 .shot:nth-child(2) { margin-left: -34px; margin-top: 70px; z-index: 2; }
-  .gal--2 .shot figcaption { font-size: 20px; padding: 14px 8px 6px; }
+  /* tablet: three big pictures, one large and two stacked, same as Computer */
+  .gal--2 { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px 30px; align-items: center; padding-top: 10px; }
+  .gal--2 .shot:nth-child(1) { grid-row: 1 / span 2; margin-top: 0; }
+  .gal--2 .shot:nth-child(2) { grid-column: 2; grid-row: 1; margin-top: 0; }
+  .gal--2 .shot:nth-child(3) { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .gal--2 .shot figcaption { font-size: 19px; }
+  /* phone: four tall pictures that overlap a little, so each one is larger */
+  .gal--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 0; padding: 18px 16px 0; }
+  .gal--4 .shot { margin-inline: -16px; padding: 10px; }
+  .gal--4 .shot:nth-child(1) { z-index: 1; } .gal--4 .shot:nth-child(2) { z-index: 2; } .gal--4 .shot:nth-child(3) { z-index: 3; } .gal--4 .shot:nth-child(4) { z-index: 4; }
+  .gal--4 .shot figcaption { font-size: 17px; }
 }
