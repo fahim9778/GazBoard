@@ -568,3 +568,19 @@ a.stat:active, a.stat.is-down {
   .gal--4 .shot:nth-child(1) { z-index: 1; } .gal--4 .shot:nth-child(2) { z-index: 2; } .gal--4 .shot:nth-child(3) { z-index: 3; } .gal--4 .shot:nth-child(4) { z-index: 4; }
   .gal--4 .shot figcaption { font-size: 17px; }
 }
+
+/* dark mode, inside the gold download card: hover and press used a pale yellow (or a dark brown) that
+   hid the label. They now turn a soft violet that reads clearly on the gold. */
+:root[data-theme="dark"] .sticky .press--paper:hover,
+:root[data-theme="dark"] .sticky .press--paper:active,
+:root[data-theme="dark"] .sticky .press--paper.is-down { background: #3a3868; color: #f4f1ff; }
+:root[data-theme="dark"] .sticky .toggle-group button:not([aria-pressed="true"]):hover,
+:root[data-theme="dark"] .sticky .toggle-group button:not([aria-pressed="true"]):active,
+:root[data-theme="dark"] .sticky .toggle-group button:not([aria-pressed="true"]).is-down { background: #c9caf5; color: #1a1630; }
+:root[data-theme="dark"] .sticky .toggle-group button[aria-pressed="true"]:hover { background: #3a3868; color: #f4f1ff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .sticky .press--paper:hover,
+  :root:not([data-theme]) .sticky .press--paper:active { background: #3a3868; color: #f4f1ff; }
+  :root:not([data-theme]) .sticky .toggle-group button:not([aria-pressed="true"]):hover,
+  :root:not([data-theme]) .sticky .toggle-group button:not([aria-pressed="true"]):active { background: #c9caf5; color: #1a1630; }
+}
