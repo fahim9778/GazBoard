@@ -303,6 +303,30 @@
     });
   })();
 
+  // In-page links (See it, Looking for another device, the logo) scroll smoothly but leave no #hash behind,
+  // so reloading the page starts at the top instead of jumping back to that section
+  (function () {
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function clean() { if (location.hash && history.replaceState) history.replaceState(null, '', location.pathname + location.search); }
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented) return;
+      var a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (!a || a.getAttribute('href').length < 2) return;
+      var t = document.getElementById(a.getAttribute('href').slice(1));
+      if (!t) return;
+      e.preventDefault();
+      (t.id === 'top' ? document.documentElement : t).scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+      clean();
+    });
+    // a link that was shared or bookmarked with a #hash lands there once, then forgets it
+    if (location.hash) setTimeout(clean, 300);
+    // reloading starts at the top (going back from another page still returns you to your place)
+    try {
+      var nav = performance.getEntriesByType('navigation')[0];
+      if (nav && nav.type === 'reload' && !location.hash) { history.scrollRestoration = 'manual'; var top0 = function () { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }; top0(); window.addEventListener('load', function () { top0(); setTimeout(top0, 120); }); }
+    } catch (e) {}
+  })();
+
   // keyboard presses sink the button too
   document.addEventListener('keydown', function (e) {
     if ((e.key === ' ' || e.key === 'Enter') && e.target.classList && e.target.classList.contains('press')) e.target.classList.add('is-down');

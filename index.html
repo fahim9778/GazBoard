@@ -22,11 +22,15 @@
   <meta name="twitter:description" content="A free whiteboard that lives on your own device. No account needed.">
   <meta name="twitter:image" content="https://gazboard.ample.run/assets/img/og.png?v=7">
   <link rel="icon" href="assets/img/favicon.png" type="image/png">
+  <script>
+    // a reload starts at the top, not wherever the last visit ended (set early so the page never flashes the old spot)
+    try { var n = performance.getEntriesByType('navigation')[0]; if (n && n.type === 'reload' && !location.hash) history.scrollRestoration = 'manual'; } catch (e) {}
+  </script>
   <link rel="preload" href="assets/fonts/baloo-2-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-Bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
   <script>
     /* Theme, decided before the page paints so there is no flash:
        1. a choice made with the moon/sun button (kept for 12 hours),
@@ -227,6 +231,6 @@
       </span>
     </div>
   </footer>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
