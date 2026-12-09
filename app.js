@@ -327,6 +327,37 @@
     } catch (e) {}
   })();
 
+  // Top bar: tucked away until the mouse moves. It stays while the pointer is on it or a key is focused in it,
+  // and slides away again after a short pause. Without a mouse (phones, tablets) it comes back when you scroll up.
+  (function () {
+    var bar = document.querySelector('.masthead');
+    if (!bar) return;
+    var timer = null, lastX = -1, lastY = -1, hold = 0, lastScroll = window.pageYOffset;
+    function show() { bar.classList.add('is-shown'); clearTimeout(timer); timer = setTimeout(maybeHide, 2400); }
+    function hide() { bar.classList.remove('is-shown'); clearTimeout(timer); }
+    function maybeHide() {
+      if (bar.matches(':hover') || bar.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) { timer = setTimeout(maybeHide, 1200); return; }
+      hide();
+    }
+    document.addEventListener('pointermove', function (e) {
+      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      if (Date.now() < hold) { lastX = e.clientX; lastY = e.clientY; return; }
+      // scrolling can fire a pointermove with the pointer standing still: only real movement counts
+      if (Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY) < 3) return;
+      lastX = e.clientX; lastY = e.clientY; show();
+    }, { passive: true });
+    // choosing a link in the bar sends the bar away, so it does not sit on top of where you land
+    bar.addEventListener('click', function (e) {
+      if (e.target.closest('a[href^="#"]')) { hold = Date.now() + 1500; hide(); }
+    });
+    // no mouse: scroll up to bring it back, scroll down to put it away
+    window.addEventListener('scroll', function () {
+      var y = window.pageYOffset, d = y - lastScroll; lastScroll = y;
+      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+      if (d < -14 && y > 120) show(); else if (d > 10) hide();
+    }, { passive: true });
+  })();
+
   // keyboard presses sink the button too
   document.addEventListener('keydown', function (e) {
     if ((e.key === ' ' || e.key === 'Enter') && e.target.classList && e.target.classList.contains('press')) e.target.classList.add('is-down');
