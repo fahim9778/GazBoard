@@ -37,6 +37,7 @@ const P = {
   plus: 'M12 5v14M5 12h14',
   chevronRight: 'M9 6l6 6-6 6',
   trash: 'M4.5 7h15M9.5 7V5h5v2M6.5 7l1 13h9l1-13M10 10.5v6.5M14 10.5v6.5',
+  bulb: 'M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z',
   copy: 'M8 8h11v11H8zM5 16V5h11',
   folder: 'M3.5 6.5h6l2 2h9v10h-17z',
   folderMove: 'M3.5 6.5h6l2 2h9v10h-17zM9 13.5h6M12.5 11l2.5 2.5-2.5 2.5',

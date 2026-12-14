@@ -12,6 +12,8 @@
 // ever lose a board. Deleting a folder moves what was in it up a level. A board
 // filed in a folder that no longer exists simply shows at the top.
 
+import { binCatalogue, mergeBin } from './bin.js';
+
 const uid = () => 'f' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export function folderList(s) { return Array.isArray(s.folders) ? s.folders : []; }
@@ -170,7 +172,9 @@ export function catalogueOf(s) {
     folders: folderList(s),
     boardFolders: s.boardFolders && typeof s.boardFolders === 'object' ? s.boardFolders : {},
     deviceFolders: s.deviceFolders && typeof s.deviceFolders === 'object' ? s.deviceFolders : {},
-    removedFolders: Array.isArray(s.removedFolders) ? s.removedFolders : []
+    removedFolders: Array.isArray(s.removedFolders) ? s.removedFolders : [],
+    // the Bin travels with the boards too (see core/bin.js)
+    ...binCatalogue(s)
   };
 }
 
@@ -179,7 +183,7 @@ const isId = (x) => typeof x === 'string' && x.length > 0 && x.length <= 128;
 /** Fold a catalogue from elsewhere into this one. True when anything changed. */
 export function mergeCatalogue(s, inc) {
   if (!inc || typeof inc !== 'object' || Array.isArray(inc)) return false;
-  let changed = false;
+  let changed = mergeBin(s, inc);
   const removed = new Set((Array.isArray(s.removedFolders) ? s.removedFolders : []).filter(isId));
   for (const id of Array.isArray(inc.removedFolders) ? inc.removedFolders : []) {
     if (!isId(id)) continue;

@@ -14,6 +14,8 @@ import { PATTERN_SPACINGS, staffLayout } from '../core/render.js';
 import { todayStamp } from '../core/pages.js';
 import * as F from '../core/folders.js';
 import * as Recent from '../core/recent.js';
+import * as Bin from '../core/bin.js';
+import { CONTACT_NAME, CONTACT_EMAIL } from '../contact.js';
 import { scoreBoard } from './boardpicker.js';
 
 /**
@@ -1273,7 +1275,7 @@ export function createPanels(app) {
             t('Boards storage: <code style="font-size:11px">{path}</code>', { path: i.boardsDir || i.userData });
 
         info.innerHTML = t('{app} · by {maker}', { app: `<b style="color:var(--text)">GazBoard ${i.version}</b>`, maker: '<b style="color:var(--accent)">theBoringCodes</b>' }) + '<br>' +
-          `MD. Fakhruddin Gazzali · <a href="mailto:fahim9778@gmail.com" target="_blank" style="color:var(--accent)">fahim9778@gmail.com</a><br>` +
+          `${CONTACT_NAME} · <a href="mailto:${CONTACT_EMAIL}" target="_blank" style="color:var(--accent)">${CONTACT_EMAIL}</a><br>` +
           t('Co-created with {heart} by {makers}', { heart: '<span style="color:#e81123">&hearts;</span>', makers: 'Claude Cowork &amp; GPT Sol, Astra' }) + '<br>' +
           platformLines;
       });
@@ -1373,6 +1375,8 @@ export function createPanels(app) {
             s.stoicQuotes = v;
             app.surface.showQuote = v;
           }), t('A short line from Marcus Aurelius, Epictetus or Seneca under Happy Inking, until you start drawing. Each board keeps its own. It is not part of the board, so it never appears in a picture, a PDF or a print.')),
+          row(t('Tips in the top bar'), mkToggle(() => s.showTips !== false, (v) => { s.showTips = v; app.saveSettings(); app.tips?.sync(); }),
+            t('A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.')),
           row(t('Right-drag pans the canvas'), mkToggle(() => s.rightDragPans !== false, (v) => (s.rightDragPans = v)),
             t('Hold the right mouse button and drag to move around — useful on a laptop with no pen and no middle button. A right click that does not move still opens the usual menu.')),
           app.storeName()
@@ -1850,6 +1854,68 @@ export function createPanels(app) {
     return h('section', { class: 'recent', 'aria-label': t('Recent') }, h('div', { class: 'recent-title' }, t('Recent')), row);
   }
 
+  /*
+   * The Bin (core/bin.js): deleted boards wait here for 30 days. Each shows when it was deleted and
+   * how long it has left, with Restore (back to the folder it came from) and Delete for good; Empty
+   * the Bin clears the lot. A board in the Bin is never opened from here - it has to come back first.
+   */
+  function binPage(host, raw, { back, compact = false } = {}) {
+    const byId = new Map(raw.map((b) => [b.id, b]));
+    // a board that is not there at all any more (deleted on another computer): the Bin forgets it -
+    // only in the usual folder, where a missing board really is missing
+    let forgot = false;
+    if (app.storageElsewhere === false) for (const e of Bin.binList(app.settings)) if (!byId.has(e.id)) { Bin.forget(app.settings, e.id); forgot = true; }
+    if (forgot) app.keepBin();
+    const items = Bin.binList(app.settings).filter((e) => byId.has(e.id));
+    const crumbs = h('nav', { class: 'crumbs', 'aria-label': t('Folder path') },
+      h('button', { class: 'crumb', 'data-bin-back': '1', onclick: () => back() }, t('My boards')),
+      h('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '›'),
+      h('button', { class: 'crumb here' }, t('Bin')));
+    const empty = h('button', { class: 'btn', 'data-empty-bin': '1', disabled: !items.length, onclick: async () => {
+      const ok = await app.confirm(t('Empty the Bin?'), items.length === 1
+        ? t('1 board will be deleted for good. This cannot be undone.')
+        : t('{n} boards will be deleted for good. This cannot be undone.', { n: items.length }), t('Empty the Bin'));
+      if (!ok) return;
+      const n = await app.emptyBin();
+      app.toast(n === 1 ? t('1 board deleted for good') : t('{n} boards deleted for good', { n }), 'trash');
+      boards({ stay: true });
+    } }, t('Empty the Bin'));
+    host.appendChild(compact
+      ? h('div', {}, crumbs, h('div', { style: 'margin:8px 0' }, empty))
+      : h('div', { class: 'gal-head' }, crumbs, h('div', { class: 'gal-actions' }, empty)));
+    host.appendChild(h('p', { class: 'gal-note bin-note' }, t('Deleted boards wait here for {n} days, then go for good. Restore puts a board back in the folder it came from.', { n: Bin.BIN_DAYS })));
+    if (!items.length) { host.appendChild(h('p', { class: 'search-none', 'data-bin-empty': '1' }, t('The Bin is empty.'))); return; }
+    const grid = h('div', { class: compact ? 'bin-list' : 'board-grid bin-grid' });
+    for (const e of items) {
+      const b = byId.get(e.id);
+      const name = b.name || e.name || t('Untitled board');
+      const when = new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      const left = Bin.daysLeft(e);
+      const restore = h('button', { class: 'btn primary', 'data-restore-board': e.id, onclick: async () => { await app.restoreBoard(e.id); boards({ stay: true }); } }, t('Restore'));
+      const forever = h('button', { class: 'btn', 'data-forever-board': e.id, onclick: async () => {
+        if (!(await app.confirm(t('Delete for good?'), t('"{name}" will be permanently removed.', { name }), t('Delete for good')))) return;
+        if (await app.deleteForever(e.id)) app.toast(t('Board deleted'), 'trash');
+        boards({ stay: true });
+      } }, t('Delete for good'));
+      const lines = [h('small', { class: 'bt-date' }, t('Deleted {date}', { date: when })),
+        h('small', { class: 'bt-date bin-left' }, left <= 0 ? t('Goes for good today') : left === 1 ? t('Goes for good tomorrow') : t('Goes for good in {n} days', { n: left }))];
+      if (compact) {
+        grid.appendChild(h('div', { class: 'bin-row', 'data-bin-item': e.id },
+          h('span', { class: 'meta' }, h('b', { class: 'bt-name' }, name), ...lines),
+          h('span', { class: 'bin-buttons' }, restore, forever)));
+      } else {
+        grid.appendChild(h('div', { class: 'tile-wrap board-wrap bin-wrap', 'data-bin-item': e.id },
+          h('div', { class: 'board-tile bin-tile' },
+            h('span', { class: 'bt-thumb' }, b.thumb
+              ? h('img', { src: b.thumb, alt: '', draggable: 'false', loading: 'lazy' })
+              : h('span', { class: 'bt-blank', html: icon('board', 30) })),
+            h('b', { class: 'bt-name' }, name), ...lines,
+            h('span', { class: 'bin-buttons' }, restore, forever))));
+      }
+    }
+    host.appendChild(grid);
+  }
+
   async function boardsGallery(opts = {}) {
     // Re-drawing in place (after a move, a new folder, a step into a folder)
     // must not go through open(), which treats a second open as "close". And
@@ -1857,9 +1923,11 @@ export function createPanels(app) {
     // covers the whole window, so there is no button behind it to toggle.
     if (!(currentKey === 'boards' && document.getElementById('boardList'))) {
       searchWords = '';          // a fresh look at My boards starts with no search
+      app.boardBin = false;      // and at the boards, not the Bin
       open('boards', t('My boards'), () => h('div', { id: 'boardList' }, h('p', { style: 'color:var(--text-2)' }, t('Loading…'))));
     }
-    const all = await window.board.boards.list();
+    const raw = (await window.board.boards.list()) || [];
+    const all = Bin.shown(app.settings, raw);           // a board in the Bin is in no list but the Bin's
     if (!all.some((b) => b.id === app.store.doc.id)) all.unshift({
       id: app.store.doc.id, name: app.store.doc.name, objects: app.store.count, modified: app.store.doc.modified
     });
@@ -1872,7 +1940,7 @@ export function createPanels(app) {
     const here = app.boardFolder && F.folderPath(app.settings, app.boardFolder).length ? app.boardFolder : null;
     app.boardFolder = here;
     const list = F.boardsIn(app.settings, all, here);
-    const go = (id) => { app.boardFolder = id || null; boards({ stay: true }); };
+    const go = (id) => { app.boardBin = false; app.boardFolder = id || null; boards({ stay: true }); };
     // the folder copy beside the boards (folders.json) follows too: a chosen boards folder, a second
     // computer on it and the phone's safe copy all read their folders from there
     const keep = () => { try { localStorage.setItem('gazboard.settings', JSON.stringify(app.settings)); } catch { /* storage refused */ } app.syncBoardPath?.(); app.queueCatalogue?.(); };
@@ -1891,7 +1959,7 @@ export function createPanels(app) {
     host.appendChild(main);
 
     const sideItem = (id, name, depth, count, colour) => {
-      const b = h('button', { class: 'side-item' + ((id || null) === here ? ' here' : ''), 'data-drop-folder': id || '', 'data-side-folder': id || '',
+      const b = h('button', { class: 'side-item' + ((id || null) === here && !app.boardBin ? ' here' : ''), 'data-drop-folder': id || '', 'data-side-folder': id || '',
         style: `padding-inline-start:${12 + depth * 16}px` },
         h('span', { class: 'side-icon', html: icon(id ? 'folder' : 'board', 18), style: colour ? `color:${colour}` : '' }),
         h('span', { class: 'side-name' }, name),
@@ -1908,6 +1976,17 @@ export function createPanels(app) {
       }
     };
     tree(null, 1);
+    // the Bin, at the foot of the folders - only while something is in it (or it is open)
+    const binned = Bin.binList(app.settings).filter((e) => raw.some((b) => b.id === e.id)).length;
+    if (binned || app.boardBin) {
+      const bb = h('button', { class: 'side-item side-bin' + (app.boardBin ? ' here' : ''), 'data-side-bin': '1', style: 'padding-inline-start:12px;margin-top:8px' },
+        h('span', { class: 'side-icon', html: icon('trash', 18) }),
+        h('span', { class: 'side-name' }, t('Bin')),
+        h('span', { class: 'side-count' }, String(binned)));
+      bb.addEventListener('click', () => { app.boardBin = true; boards({ stay: true }); });
+      side.appendChild(bb);
+    }
+    if (app.boardBin) { binPage(main, raw, { back: () => go(here) }); return; }
 
     const actions = h('div', { class: 'gal-actions' });
     actions.appendChild(h('button', { class: 'btn primary', onclick: () => {
@@ -2143,7 +2222,7 @@ export function createPanels(app) {
             if (to === undefined) return;
             moveBoards(ids, to);
           } }),
-          h('span', { class: 'icon-btn', title: t('Delete'), html: icon('trash', 15), onclick: async (e) => { e.stopPropagation(); if (await app.confirm(t('Delete board?'), t('"{name}" will be permanently removed.', { name }), t('Delete'))) { await app.deleteBoard(b.id); boards({ stay: true }); } } })));
+          h('span', { class: 'icon-btn', title: t('Move to the Bin'), html: icon('trash', 15), 'data-bin-board': b.id, onclick: async (e) => { e.stopPropagation(); await app.binBoard(b.id); boards({ stay: true }); } })));
       tile.addEventListener('click', async () => {
         if (tile._dragged) return;
         // the board already in front: back to it as it is, not reloaded from disk (that wipes undo)
@@ -2346,9 +2425,11 @@ export function createPanels(app) {
     // must not go through open(), which treats a second open as "close".
     if (!(opts && opts.stay && currentKey === 'boards' && document.getElementById('boardList'))) {
       searchWords = '';          // a fresh look at My boards starts with no search
+      app.boardBin = false;      // and at the boards, not the Bin
       open('boards', t('My boards'), () => h('div', { id: 'boardList' }, h('p', { style: 'color:var(--text-2)' }, t('Loading…'))));
     }
-    const all = await window.board.boards.list();
+    const raw = (await window.board.boards.list()) || [];
+    const all = Bin.shown(app.settings, raw);           // a board in the Bin is in no list but the Bin's
     if (!all.some((b) => b.id === app.store.doc.id)) all.unshift({
       id: app.store.doc.id, name: app.store.doc.name, objects: app.store.count, modified: app.store.doc.modified
     });
@@ -2359,12 +2440,13 @@ export function createPanels(app) {
     const here = app.boardFolder && F.folderPath(app.settings, app.boardFolder).length ? app.boardFolder : null;
     app.boardFolder = here;
     const list = F.boardsIn(app.settings, all, here);
-    const go = (id) => { app.boardFolder = id || null; boards({ stay: true }); };
+    const go = (id) => { app.boardBin = false; app.boardFolder = id || null; boards({ stay: true }); };
     // the folder copy beside the boards (folders.json) follows too: a chosen boards folder, a second
     // computer on it and the phone's safe copy all read their folders from there
     const keep = () => { try { localStorage.setItem('gazboard.settings', JSON.stringify(app.settings)); } catch { /* storage refused */ } app.syncBoardPath?.(); app.queueCatalogue?.(); };
 
     host.innerHTML = '';
+    if (app.boardBin) { binPage(host, raw, { compact: true, back: () => go(here) }); return; }
     host.appendChild(h('button', { class: 'btn primary', style: 'width:100%;margin-bottom:8px', onclick: () => {
       // A new board is filed in the folder you are looking at - by newBoard itself, once the board exists.
       // Filing it here, before "New board?" has been answered, filed the board that was still open instead.
@@ -2587,7 +2669,7 @@ export function createPanels(app) {
           if (to === undefined) return;
           moveBoards(ids, to);
         } }),
-        h('span', { class: 'icon-btn', title: t('Delete'), html: icon('trash', 16), onclick: async (e) => { e.stopPropagation(); if (await app.confirm(t('Delete board?'), t('"{name}" will be permanently removed.', { name }), t('Delete'))) { await app.deleteBoard(b.id); boards({ stay: true }); } } })
+        h('span', { class: 'icon-btn', title: t('Move to the Bin'), html: icon('trash', 16), 'data-bin-board': b.id, onclick: async (e) => { e.stopPropagation(); await app.binBoard(b.id); boards({ stay: true }); } })
       );
       row.addEventListener('click', async () => {
         if (row._dragged) return;
@@ -2605,6 +2687,17 @@ export function createPanels(app) {
 
     /* -- boards here -- */
     for (const b of list) addBoard(b, host);
+    /* -- the Bin, at the foot of the top level, while something is in it -- */
+    {
+      const n = Bin.binList(app.settings).filter((e) => raw.some((b) => b.id === e.id)).length;
+      if (n && !here) {
+        const r = h('button', { class: 'board-row bin-row-link', 'data-side-bin': '1', style: 'margin-top:12px;width:100%' },
+          h('span', { html: icon('trash', 20), style: 'color:var(--text-2);display:flex' }),
+          h('span', { class: 'meta' }, h('b', {}, t('Bin')), h('small', {}, n === 1 ? t('1 board') : t('{n} boards', { n }))));
+        r.addEventListener('click', () => { app.boardBin = true; boards({ stay: true }); });
+        host.appendChild(r);
+      }
+    }
 
     /* -- a search: what it found, in place of the list -- */
     function showSearch(q) {

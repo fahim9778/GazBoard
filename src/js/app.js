@@ -26,6 +26,7 @@ import { emojiAspect, forgetEmojiMetrics, setDarkBoard, setPageColor } from './c
 import { objectRuns, runsToHtml, htmlToRuns, normalizeRuns, AUTO_INK } from './core/richtext.js';
 import { folderOf, folderPath, folderList, createFolder, renameFolder, moveBoard, catalogueOf, mergeCatalogue } from './core/folders.js';
 import * as Recent from './core/recent.js';
+import * as Bin from './core/bin.js';
 import { TextEditor } from './ui/textedit.js';
 import { MathEditor } from './ui/mathedit.js';
 import { GraphEditor } from './ui/graphedit.js';
@@ -38,6 +39,7 @@ import { Spotlight } from './ui/spotlight.js';
 import { SpinnerWheel } from './ui/spinner.js';
 import { PageStrip } from './ui/pagestrip.js';
 import { createPanels } from './ui/panels.js';
+import { Finder, Tips } from './ui/finder.js';
 import { showContextMenu, updateSelectionBar } from './ui/contextmenu.js';
 import { PhoneCard } from './ui/phonecard.js';
 import { LessonRecorder } from './lesson.js';
@@ -273,6 +275,8 @@ class App {
       mathFrame = requestAnimationFrame(() => { mathFrame = 0; this.surface?.repaintAll?.(); });
     });
     this.panels = createPanels(this);
+    this.finder = new Finder(this);    // Ctrl+K: every tool, setting and board from one box
+    this.tips = new Tips(this);        // the light bulb of tips in the top bar
     this.interaction = new Interaction(this);
     // Links to other boards show those boards' names and pictures: when the list changes, so do they.
     this.backStack = [];
@@ -284,6 +288,7 @@ class App {
     });
 
     initToolbar(this);
+    this.tips.sync();
     // Presenting and the class timer. Neither is part of the board: both
     // belong to the lesson, so they live on the app and outlast a board switch.
     this.presenting = false;
@@ -315,6 +320,8 @@ class App {
     // the board on screen is the one GazBoard opened on, not a stand-in about to be replaced.
     this.restoreLastBoard().finally(() => {
       this.startupSettled = true;
+      // boards whose 30 days in the Bin are up go for good, a little after the board is on screen
+      setTimeout(() => { this.purgeBin(); }, 8000);
       // the board is drawn on the next frame; then the window can come up on it. A window not shown yet
       // may get no frames at all (that is what it is waiting for), so a short timer stands in for one.
       const next = (fn) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; requestAnimationFrame(go); setTimeout(go, 40); };
@@ -385,6 +392,8 @@ class App {
       // one that gets filed into.
       s.folders = Array.isArray(s.folders) ? s.folders.map((f) => ({ ...f })) : [];
       s.boardFolders = s.boardFolders && typeof s.boardFolders === 'object' ? { ...s.boardFolders } : {};
+      s.bin = s.bin && typeof s.bin === 'object' && !Array.isArray(s.bin) ? { ...s.bin } : {};
+      s.unbinned = s.unbinned && typeof s.unbinned === 'object' && !Array.isArray(s.unbinned) ? { ...s.unbinned } : {};
       return s;
     } catch { return { ...DEFAULT_SETTINGS }; }
   }
@@ -937,6 +946,8 @@ class App {
       const res = await window.board.boards.resume({ asText: true });
       if (res && typeof res.json === 'string' && !res.board) { try { res.board = JSON.parse(res.json); } catch { res.board = null; } delete res.json; }
       if (taken()) return;   // a file arrived, or somebody started writing, while we asked
+      // a board in the Bin is never what GazBoard opens on: a fresh board takes its place
+      if (res && res.board && Bin.isBinned(this.settings, res.board.id)) { this.newBoard(true); return; }
       if (res && res.board) {
         try { window.board.startupStep?.(t('Opening “{name}”…', { name: res.board.name || t('Untitled board') })); } catch { /* no starting-up window */ }
         await this.loadBoard(res.board, { silent: true, startup: true });
@@ -947,7 +958,7 @@ class App {
 
     // last resort: the old localStorage hint, then a fresh board
     const id = localStorage.getItem('gazboard.lastBoard') || localStorage.getItem('openboard.lastBoard');
-    if (id) {
+    if (id && !Bin.isBinned(this.settings, id)) {
       const data = await window.board.boards.load(id);
       if (taken()) return;
       if (data) { await this.loadBoard(data, { silent: true, startup: true }); return; }
@@ -1132,6 +1143,109 @@ class App {
     return wasOpen;
   }
 
+  /* ---- the Bin (core/bin.js): deleted boards, kept 30 days ---- */
+
+  /** Every saved board that is not in the Bin - what My boards, links and searches show. */
+  async listBoards() {
+    return Bin.shown(this.settings, (await window.board.boards.list()) || []);
+  }
+
+  /** Settings written here and beside the boards (folders.json), after a change to the Bin. */
+  keepBin() {
+    try { localStorage.setItem('gazboard.settings', JSON.stringify(this.settings)); } catch { /* storage refused */ }
+    this.queueCatalogue();
+  }
+
+  /**
+   * Delete, the way the bin icons in My boards do it: the board goes to the Bin and can come back
+   * for 30 days. The board itself is left exactly as it is - only left out of every list. An open
+   * board is saved first, so what comes back is what was on screen, and a blank board takes its place.
+   * (deleteBoard is the other kind: gone for good, straight away.)
+   */
+  async binBoard(id, { quiet = false } = {}) {
+    if (!id) return false;
+    const wasOpen = id === this.store.doc.id;
+    if (wasOpen && this.unsavedNew && !this.store.objects.length) {
+      // a blank board nobody wrote on: nothing to keep, it simply goes
+      return this.deleteBoard(id);
+    }
+    if (wasOpen) await this.saveBeforeLeaving();
+    let name = '';
+    try { name = wasOpen ? this.store.doc.name : ((await window.board.boards.list()) || []).find((b) => b.id === id)?.name || ''; } catch { name = ''; }
+    const folder = folderOf(this.settings, id);
+    Bin.binBoard(this.settings, id, { name, folder });
+    if (Recent.forget(this.settings, id)) { /* kept with the settings just below */ }
+    this.keepBin();
+    this.refreshBoardDirectory();
+    if (wasOpen) {
+      this.textEditor.cancel();
+      clearTimeout(this._saveTimer);
+      this._unsaved = false;
+      this.newBoard(true, { folder });
+    }
+    this.panels?.boardsChanged?.();
+    if (!quiet) {
+      this.toast(t('Moved to the Bin'), 'trash', 6000, { label: t('Undo'), onClick: () => this.restoreBoard(id) });
+    }
+    return true;
+  }
+
+  /** Bring a board back out of the Bin, into the folder it was in (if that folder is still there). */
+  async restoreBoard(id, { quiet = false } = {}) {
+    const e = Bin.unbin(this.settings, id);
+    if (!e) return false;
+    if (e.folder && folderPath(this.settings, e.folder).length) moveBoard(this.settings, id, e.folder);
+    this.keepBin();
+    this.syncBoardPath?.();
+    await this.refreshBoardDirectory();
+    this.panels?.boardsChanged?.();
+    if (!quiet) {
+      const where = e.folder && folderPath(this.settings, e.folder).length ? folderPath(this.settings, e.folder).pop().name : t('My boards');
+      this.toast(t('Restored “{name}” to {where}', { name: e.name || t('Untitled board'), where }), 'check');
+    }
+    return true;
+  }
+
+  /** Delete a board in the Bin for good. */
+  async deleteForever(id) {
+    let removed = true;
+    try { removed = (await window.board.boards.remove(id)) !== false; } catch { removed = false; }
+    // a board that is no longer there at all has nothing left to delete: the Bin forgets it either way
+    if (!removed) {
+      let still = false;
+      try { still = ((await window.board.boards.list()) || []).some((b) => b.id === id); } catch { still = true; }
+      if (still) { this.toast(t('Could not delete this board')); return false; }
+    }
+    Bin.forget(this.settings, id);
+    moveBoard(this.settings, id, null);
+    this.keepBin();
+    this.panels?.boardsChanged?.();
+    return true;
+  }
+
+  /** Delete every board in the Bin for good. Returns how many went. */
+  async emptyBin() {
+    let n = 0;
+    for (const e of Bin.binList(this.settings)) if (await this.deleteForever(e.id)) n++;
+    return n;
+  }
+
+  /**
+   * Boards whose 30 days in the Bin are up go for good. Run a little after start-up, and only with
+   * the usual boards folder or a chosen one that is really there - never while a stand-in folder is
+   * in use, where the boards of the Bin are not even present.
+   */
+  async purgeBin() {
+    if (this._storageSwitching || this._storageSettling) return 0;
+    try {
+      const info = await window.board.info?.();
+      if (info?.storage?.status === 'fallback') return 0;
+    } catch { /* no storage details: the ordinary case */ }
+    let n = 0;
+    for (const id of Bin.expired(this.settings)) if (await this.deleteForever(id)) n++;
+    return n;
+  }
+
   /**
    * Work out which local board a file opened from disk belongs to.
    *
@@ -1162,6 +1276,8 @@ class App {
     // Opened here before: it keeps the board it was given, so editing a file on
     // disk goes on updating the same board. No question, no second copy.
     const seenBefore = list.find((b) => b.origin && b.origin === data.origin);
+    // opened again on purpose: a board of it in the Bin comes back out
+    if (seenBefore && Bin.isBinned(this.settings, seenBefore.id)) this.restoreBoard(seenBefore.id, { quiet: true });
     if (seenBefore) {
       /*
        * Unless the board here has been worked on since this file was written. The file is never
@@ -1908,7 +2024,7 @@ class App {
   /** Read the board list again, so links show today's names and pictures. */
   async refreshBoardDirectory() {
     let list;
-    try { list = (await window.board.boards.list()) || []; } catch { return; }
+    try { list = await this.listBoards(); } catch { return; }
     setBoardDirectory(list);
   }
 
@@ -2062,7 +2178,7 @@ class App {
    */
   async linkIndex() {
     let list = [];
-    try { list = (await window.board.boards.list()) || []; } catch { return new Map(); }
+    try { list = await this.listBoards(); } catch { return new Map(); }
     setBoardDirectory(list);
     const index = this._linkIndex || (this._linkIndex = new Map());
     const here = new Set(list.map((b) => b.id));
@@ -2748,6 +2864,8 @@ class App {
             return true;
           });
       case 'help.shortcuts': this.showShortcuts(); break;
+      case 'find': this.finder.toggle(); break;
+      case 'help.tips': this.tips.open(); break;
       case 'help.about': this.showAbout(); break;
       case 'help.checkUpdates': this.checkForUpdates({ force: true, silent: false }); break;
       default: break;
@@ -3398,6 +3516,7 @@ class App {
     // Capture, so this runs before the board's own key handling and can stop it.
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      if (this.finder?.visible) { this.finder.close(); e.preventDefault(); e.stopPropagation(); return; }
       if (this.dismissOverlay()) { e.preventDefault(); e.stopPropagation(); return; }
       if (popoverOpen()) { closePopover(); e.preventDefault(); e.stopPropagation(); return; }
       // Escape in the My boards search clears the words first; only an empty search lets it close the page
@@ -4484,6 +4603,7 @@ class App {
       [t('Lift an answer cover'), t('Tap it with the pen, a finger or the laser')],
       ['h', t('Files')],
       [t('New board'), 'Ctrl+N'], [t('Open board'), 'Ctrl+O'], [t('Save a copy'), 'Ctrl+S'], [t('Print'), 'Ctrl+P'],
+      [t('Find anything'), 'Ctrl+K'],
       [t('Insert image or document'), t('Drag a file onto the canvas')]
     ];
     const grid = h('div', { class: 'sc-grid' });
@@ -4871,7 +4991,7 @@ class App {
       this._unsaved = false;
       const here = await window.board.boards.load(this.store.doc.id);
       const r = here ? { board: here } : await window.board.boards.resume();
-      if (r?.board) await this.loadBoard(r.board, { claimed: true });
+      if (r?.board && !Bin.isBinned(this.settings, r.board.id)) await this.loadBoard(r.board, { claimed: true });
       else this.newBoard(true);
     } catch (e) { console.warn('[storage] could not open a board from the new folder:', e); }
   }
@@ -5005,6 +5125,8 @@ class App {
       // Ctrl+R is the ruler; Ctrl+Shift+R is left to the browser, where it reloads the page fresh
       if (k === 'r' && !e.shiftKey) { e.preventDefault(); this.command('ruler'); return; }
       if (k === 'p' && !e.shiftKey && !e.altKey) { e.preventDefault(); this.command('board.print'); return; }
+      // Find anything: every tool, setting and board from one box
+      if (k === 'k' && !e.shiftKey && !e.altKey) { e.preventDefault(); this.command('find'); return; }
       // in a browser these open the bookmarks, page info and page source - nothing a board needs
       if ((e.code === 'KeyB' || e.code === 'KeyI' || e.code === 'KeyU') && !e.altKey) { e.preventDefault(); return; }
       if (k === '0') { e.preventDefault(); this.command('zoomReset'); return; }
@@ -5502,6 +5624,7 @@ class App {
         // change what GazBoard shows on Monday morning.
         setLast: !!open
       });
+      if (Bin.isBinned(this.settings, doc.id)) this.restoreBoard(doc.id, { quiet: true });
       return true;
     } catch { return false; }
   }

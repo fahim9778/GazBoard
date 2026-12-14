@@ -10521,6 +10521,192 @@ async function run(win, app) {
   check('deleting a different board leaves the open one alone',
     boardsLife.otherReportedNotOpen === true && boardsLife.currentUntouched === true, JSON.stringify(boardsLife));
 
+  /* ---- the Bin: Delete in My boards keeps a board 30 days (core/bin.js) ---- */
+  {
+    const bin = await js(`
+      const a = window.app; const Bin = await import('app://board/js/core/bin.js'); const F = await import('app://board/js/core/folders.js');
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const raw = async () => ((await window.board.boards.list()) || []).map((b) => b.id);
+      const shownIds = async () => (await a.listBoards()).map((b) => b.id);
+      const toasts = []; const realToast = a.toast; a.toast = (m, i, ms, act) => { toasts.push({ m, act }); };
+      const realConfirm = a.confirm; a.confirm = async () => true;
+      a.settings.bin = {}; a.settings.unbinned = {}; a.settings.recentBoards = [];
+      const r = {};
+      // a board with work on it, filed in a folder, open on screen
+      const subject = F.createFolder(a.settings, 'Bin test folder');
+      a.newBoard(false); await a.pendingWrite;
+      const id = a.store.doc.id; a.store.doc.name = 'Lecture 7';
+      F.moveBoard(a.settings, id, subject);
+      a.store.add({ id: 'binmark', type: 'shape', kind: 'rect', x: 0, y: 0, w: 40, h: 40, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 2 }, 'x');
+      await a.persist({ force: true });
+      // Delete, the way the bin icon does it
+      await a.binBoard(id);
+      r.afterBin = { onDisk: (await raw()).includes(id), shown: (await shownIds()).includes(id), binned: Bin.isBinned(a.settings, id),
+        folderKept: a.settings.bin[id] && a.settings.bin[id].folder === subject, name: a.settings.bin[id] && a.settings.bin[id].name,
+        freshOnScreen: a.store.doc.id !== id && !a.store.has('binmark'), undoOffered: toasts.some((x) => x.act && /Undo/.test(x.act.label)) };
+      // the work is still in the saved board
+      const saved = await window.board.boards.load(id);
+      r.workKept = !!(saved && (saved.objects || []).some((o) => o.id === 'binmark'));
+      // My boards: the Bin at the foot of the folders, with the board, Restore and Delete for good
+      if (a.panels.open) a.panels.close();
+      a.boardBin = false; a.boardFolder = null; a.settings.boardsPage = true;
+      await a.panels.boards(); await wait(300);
+      const side = document.querySelector('#boardList [data-side-bin]');
+      r.sideBin = side ? side.textContent : null;
+      r.listedInGrid = !!document.querySelector('#boardList [data-board="' + id + '"]');
+      side && side.click(); await wait(300);
+      const item = document.querySelector('#boardList [data-bin-item="' + id + '"]');
+      r.binPage = item ? item.textContent : null;
+      const restore = document.querySelector('#boardList [data-restore-board="' + id + '"]');
+      restore && restore.click(); await wait(400);
+      r.afterRestore = { shown: (await shownIds()).includes(id), binned: Bin.isBinned(a.settings, id), folder: F.folderOf(a.settings, id) === subject,
+        backAt: typeof a.settings.unbinned[id] === 'number', emptyNote: !!document.querySelector('#boardList [data-bin-empty]') };
+      // Undo on the note brings it back too
+      await a.binBoard(id, { quiet: false });
+      const undo = toasts.filter((x) => x.act).pop();
+      undo && undo.act.onClick(); await wait(200);
+      r.undone = !Bin.isBinned(a.settings, id) && (await shownIds()).includes(id);
+      // Delete for good, from the Bin page
+      await a.binBoard(id);
+      a.boardBin = true; await a.panels.boards({ stay: true }); await wait(300);
+      const forever = document.querySelector('#boardList [data-forever-board="' + id + '"]');
+      forever && forever.click(); await wait(500);
+      r.forever = { gone: !(await raw()).includes(id), binForgot: !Bin.isBinned(a.settings, id) };
+      // 30 days up: gone for good at the next start-up tidy, a newer one stays
+      const old = 'bin-old', young = 'bin-young';
+      for (const b of [old, young]) await window.board.boards.save({ id: b, json: JSON.stringify({ id: b, name: b, objects: [], pages: [], background: { color: '#ffffff' } }), setLast: false });
+      Bin.binBoard(a.settings, old, { name: 'old', at: Date.now() - 31 * 24 * 3600 * 1000 });
+      Bin.binBoard(a.settings, young, { name: 'young', at: Date.now() - 2 * 24 * 3600 * 1000 });
+      const purged = await a.purgeBin();
+      r.purge = { purged, oldGone: !(await raw()).includes(old), youngKept: (await raw()).includes(young) && Bin.isBinned(a.settings, young),
+        daysLeft: Bin.daysLeft(Bin.binList(a.settings).find((e) => e.id === young)) };
+      // Empty the Bin
+      a.boardBin = true; await a.panels.boards({ stay: true }); await wait(300);
+      document.querySelector('#boardList [data-empty-bin]')?.click(); await wait(500);
+      r.emptied = !(await raw()).includes(young) && Bin.binCount(a.settings) === 0;
+      // never reopened at start-up: a board in the Bin is not what GazBoard opens on
+      r.startupGuard = /Bin\\.isBinned\\(this\\.settings, res\\.board\\.id\\)/.test(a.restoreLastBoard.toString());
+      if (a.panels.open) a.panels.close();
+      a.boardBin = false; F.deleteFolder(a.settings, subject);
+      a.toast = realToast; a.confirm = realConfirm; a.newBoard(true);
+      return r;`);
+    check('Delete in My boards moves the board to the Bin: still saved with its work, out of every list, Undo offered, a fresh board on screen',
+      bin.afterBin.onDisk && !bin.afterBin.shown && bin.afterBin.binned && bin.afterBin.folderKept && bin.afterBin.name === 'Lecture 7'
+        && bin.afterBin.freshOnScreen && bin.afterBin.undoOffered && bin.workKept,
+      JSON.stringify({ afterBin: bin.afterBin, workKept: bin.workKept }));
+    check('My boards shows the Bin at the foot of the folders, and the board is in it, not in the grid',
+      /1/.test(bin.sideBin || '') && !bin.listedInGrid && /Lecture 7/.test(bin.binPage || '') && /30|29/.test(bin.binPage || ''),
+      `side: ${JSON.stringify(bin.sideBin)}; still in the grid: ${bin.listedInGrid}; bin page: ${JSON.stringify(bin.binPage)}`);
+    check('Restore puts the board back in the folder it came from, and Undo on the note does the same',
+      bin.afterRestore.shown && !bin.afterRestore.binned && bin.afterRestore.folder && bin.afterRestore.backAt && bin.afterRestore.emptyNote && bin.undone,
+      JSON.stringify({ afterRestore: bin.afterRestore, undone: bin.undone }));
+    check('Delete for good removes the board from disk; boards past 30 days go at start-up, younger ones stay; Empty the Bin clears the rest',
+      bin.forever.gone && bin.forever.binForgot && bin.purge.purged === 1 && bin.purge.oldGone && bin.purge.youngKept && bin.purge.daysLeft === 28 && bin.emptied,
+      JSON.stringify({ forever: bin.forever, purge: bin.purge, emptied: bin.emptied }));
+    check('a board in the Bin is never the board GazBoard opens on at start-up',
+      bin.startupGuard === true, `guard in restoreLastBoard: ${bin.startupGuard}`);
+    const m = await js(`const Bin = await import('app://board/js/core/bin.js'); const F = await import('app://board/js/core/folders.js');
+      const here = { folders: [], boardFolders: {}, bin: {}, unbinned: {} };
+      const t0 = 1700000000000;
+      // deleted on the other computer: in the Bin here too
+      const a1 = F.mergeCatalogue(here, { folders: [], bin: { x: { at: t0, name: 'X', folder: null } }, unbinned: {} });
+      // brought back there later: out of the Bin here
+      const a2 = F.mergeCatalogue(here, { folders: [], bin: {}, unbinned: { x: t0 + 1000 } });
+      // an older copy that still has it in the Bin does not put it back
+      const a3 = F.mergeCatalogue(here, { folders: [], bin: { x: { at: t0, name: 'X' } }, unbinned: {} });
+      // a newer delete there does
+      const a4 = F.mergeCatalogue(here, { folders: [], bin: { x: { at: t0 + 5000, name: 'X' } }, unbinned: {} });
+      const cat = F.catalogueOf(here);
+      return { a1, a2, a3, a4, binnedNow: Bin.isBinned(here, 'x'), travels: !!(cat.bin && cat.bin.x && cat.unbinned && cat.unbinned.x) };`);
+    check('the Bin travels beside the boards like the folders do, and what happened last wins',
+      m.a1 === true && m.a2 === true && m.a3 === false && m.a4 === true && m.binnedNow && m.travels, JSON.stringify(m));
+  }
+
+  /* ---- Find anything (Ctrl+K) and the Did you know? bulb (ui/finder.js) ---- */
+  {
+    const f = await js(`
+      const a = window.app; const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const r = {};
+      if (a.panels.open) a.panels.close();
+      a.newBoard(true); a.setTool('pen');
+      const key = (k, mods = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods }));
+      const typeIn = async (q) => { const i = document.querySelector('#finder .finder-input'); i.value = q; i.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); };
+      const rows = () => [...document.querySelectorAll('#finder [data-find]')].map((x) => x.dataset.find);
+      // Ctrl+K opens it with the cursor in the box and a few starting points listed
+      key('k', { ctrlKey: true }); await wait(250);
+      r.opened = { shown: !!document.getElementById('finder'), focused: document.activeElement?.classList.contains('finder-input'), starters: rows().slice(0, 6) };
+      // words find tools by their label and by plain English words
+      await typeIn('erase'); r.erase = rows().slice(0, 3);
+      document.querySelector('#finder .finder-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await wait(150);
+      r.afterEnter = { tool: a.tool, closed: !document.getElementById('finder') };
+      a.finder.open(); await wait(200);
+      await typeIn('clock'); r.clock = rows()[0];
+      await typeIn('dark'); r.dark = rows()[0];
+      await typeIn('zzqxv'); r.none = document.querySelector('#finder .finder-none')?.textContent || null;
+      // Escape closes it, nothing else
+      document.querySelector('#finder .finder-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await wait(100);
+      r.escClosed = !document.getElementById('finder');
+      // boards by name, and choosing one opens it
+      await window.board.boards.save({ id: 'find-me', json: JSON.stringify({ id: 'find-me', name: 'Photosynthesis revision', objects: [], pages: [], background: { color: '#ffffff' } }), setLast: false });
+      await a.finder.open(); await wait(200);
+      await typeIn('photosyn');
+      r.boardRow = rows().includes('board:find-me');
+      document.querySelector('#finder [data-find="board:find-me"]')?.click(); await wait(500);
+      r.boardOpened = a.store.doc.id === 'find-me';
+      // every action has a label and its own id, and runs only what the menus run
+      const { findActions } = await import('app://board/js/ui/finder.js');
+      const acts = findActions(a);
+      const ids = acts.map((x) => x.id);
+      r.actions = { n: acts.length, unlabelled: acts.filter((x) => !String(x.label || '').trim()).map((x) => x.id), dupes: ids.filter((x, i) => ids.indexOf(x) !== i) };
+      // the top bar: the search button and the bulb with its dot
+      a.settings.tipsSeen = []; a.settings.showTips = true; a.tips.sync();
+      const bulb = document.getElementById('btnTips');
+      r.topbar = { find: !!document.querySelector('#btnFind svg'), bulb: !!(bulb && !bulb.hidden && bulb.querySelector('svg')), dot: bulb.classList.contains('has-new') };
+      bulb.click(); await wait(200);
+      const first = document.querySelector('.pop [data-tip]')?.dataset.tip;
+      document.querySelector('.pop [data-tip-next]')?.click(); await wait(200);
+      const second = document.querySelector('.pop [data-tip]')?.dataset.tip;
+      r.tips = { first, second, seen: (a.settings.tipsSeen || []).slice(), text: document.querySelector('.pop .tip-text')?.textContent || '' };
+      // Try it does what the tip says: the spinner wheel opens
+      const { closePopover } = await import('app://board/js/ui/popover.js'); closePopover();
+      a.tips.open((await import('app://board/js/ui/finder.js')).tipList(a).find((x) => x.id === 'spinner')); await wait(200);
+      document.querySelector('.pop [data-tip-try]')?.click(); await wait(400);
+      r.tryIt = !!a.spinner?.visible;
+      if (a.spinner?.visible) a.command('spinner.open');
+      // seen every tip: the dot goes; Settings can take the bulb away
+      const { tipList } = await import('app://board/js/ui/finder.js');
+      a.settings.tipsSeen = tipList(a).map((x) => x.id); a.tips.sync();
+      r.dotGone = !bulb.classList.contains('has-new');
+      a.settings.showTips = false; a.tips.sync(); r.hidden = bulb.hidden;
+      a.settings.showTips = true; a.tips.sync();
+      closePopover();
+      // the shortcuts sheet lists Ctrl+K
+      a.showShortcuts(); await wait(100);
+      r.inShortcuts = /Ctrl\\+K/.test(document.getElementById('overlayCard')?.textContent || '');
+      a.dismissOverlay();
+      a.newBoard(true);
+      await window.board.boards.remove('find-me');
+      return r;`);
+    check('Ctrl+K opens Find anything, ready to type, with a few starting points',
+      f.opened.shown && f.opened.focused && f.opened.starters.length >= 4, JSON.stringify(f.opened));
+    check('Find anything finds tools by plain words, and Enter does the top one',
+      f.erase[0] === 'do:tool.eraser' && f.afterEnter.tool === 'eraser' && f.afterEnter.closed && f.clock === 'do:timer.open' && f.dark === 'do:panel.settings',
+      `"erase" → ${f.erase.join(', ')}; after Enter ${JSON.stringify(f.afterEnter)}; "clock" → ${f.clock}; "dark" → ${f.dark}`);
+    check('Find anything says when nothing matches, and Escape closes it',
+      /zzqxv/.test(f.none || '') && f.escClosed, `none: ${JSON.stringify(f.none)}; closed by Escape: ${f.escClosed}`);
+    check('Find anything finds boards by name and opens the one chosen',
+      f.boardRow && f.boardOpened, `row listed: ${f.boardRow}; opened: ${f.boardOpened}`);
+    check('every action in Find anything has a label and a name of its own',
+      f.actions.n > 40 && !f.actions.unlabelled.length && !f.actions.dupes.length, JSON.stringify(f.actions));
+    check('the top bar has Find anything and the bulb, with a dot while a tip is new',
+      f.topbar.find && f.topbar.bulb && f.topbar.dot, JSON.stringify(f.topbar));
+    check('the bulb shows one tip at a time, Next tip moves on, and each shown tip is remembered',
+      f.tips.first && f.tips.second && f.tips.first !== f.tips.second && f.tips.seen.includes(f.tips.first) && f.tips.seen.includes(f.tips.second) && f.tips.text.length > 20,
+      JSON.stringify(f.tips));
+    check('Try it does what the tip says; the dot goes once every tip is seen; Settings can hide the bulb; Ctrl+K is on the shortcuts sheet',
+      f.tryIt && f.dotGone && f.hidden && f.inShortcuts, `spinner opened: ${f.tryIt}; dot gone: ${f.dotGone}; hidden: ${f.hidden}; on the sheet: ${f.inShortcuts}`);
+  }
+
   /* ---- panning for machines with no pen ---- *
    * The pan tool is not new machinery: space-drag and the middle button have
    * always used it. What is new is that it is visible. The assertions that
@@ -21072,9 +21258,10 @@ module.exports.run = async (win, app) => {
       await type('quiz');
       out.newSearchClears = [...document.querySelectorAll('#boardList input[type=checkbox]')].filter((i) => i.checked).length;
       a.confirm = async () => true;
-      await clickOn('#boardList .search-results [data-search-board="' + ids['Fractions quiz'] + '"] .icon-btn[title="Delete"]');
+      await clickOn('#boardList .search-results [data-search-board="' + ids['Fractions quiz'] + '"] .icon-btn[title="Move to the Bin"]');
       await wait(() => !document.querySelector('#boardList .search-results [data-search-board="' + ids['Fractions quiz'] + '"]') && document.querySelector('#boardList .board-search-input'));
-      out.deleted = { gone: !(await window.board.boards.list()).some((b) => b.id === ids['Fractions quiz']), words: document.querySelector('#boardList .board-search-input')?.value, none: document.querySelector('#boardList .search-none')?.textContent || null };
+      out.deleted = { gone: !(await a.listBoards()).some((b) => b.id === ids['Fractions quiz']), words: document.querySelector('#boardList .board-search-input')?.value, none: document.querySelector('#boardList .search-none')?.textContent || null };
+      await a.deleteForever(ids['Fractions quiz']);      // Delete put it in the Bin: this test leaves nothing behind
       ids['Fractions quiz'] = null;
       // put "quiz" back for the Escape check
       a.newBoard(true); a.store.rename('Fractions quiz'); a.store.add({ id: 's-again', type: 'shape', kind: 'rect', x: 0, y: 0, w: 50, h: 40, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 2 }, 'x');

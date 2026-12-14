@@ -413,6 +413,8 @@ function wireTopBar(app) {
     ['btnExport', 'export', (e) => openExportPopover(app, e.currentTarget)],
     ['btnPresent', 'present', () => app.command('view.present')],
     ['btnShare', 'share', () => app.panels.sharing()],
+    ['btnFind', 'search', () => app.command('find')],
+    ['btnTips', 'bulb', () => { if (isOpen('tips')) closePopover(); else app.tips.open(); }],
     ['btnSettings', 'settings', () => app.panels.settings()],
     ['btnHelp', 'help', () => app.showShortcuts()]
   ];
@@ -425,6 +427,9 @@ function wireTopBar(app) {
     el.innerHTML = icon(ic, 18) + (labels[id] ? `<span>${labels[id]}</span>` : '');
     el.addEventListener('click', fn);
   }
+  // Find anything says its key where there is a keyboard to press it on
+  const find = document.getElementById('btnFind');
+  if (find && !isPhoneLayout()) find.title = t('Find anything') + ' (Ctrl+K)';
   document.getElementById('panelClose').innerHTML = icon('close', 18);
 
   for (const [sel, name] of [['[data-cmd="zoomOut"]', 'zoomOut'], ['[data-cmd="zoomIn"]', 'zoomIn'], ['[data-cmd="fit"]', 'fit']]) {
