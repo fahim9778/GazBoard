@@ -17,6 +17,8 @@ import * as Recent from '../core/recent.js';
 import * as Bin from '../core/bin.js';
 import { CONTACT_NAME, CONTACT_EMAIL } from '../contact.js';
 import { scoreBoard } from './boardpicker.js';
+import { voiceAvailable, listMicrophones } from './voice.js';
+import { lessonAvailable } from '../lesson.js';
 
 /**
  * How a paired computer that is NOT currently visible should be shown.
@@ -1048,6 +1050,24 @@ export function createPanels(app) {
     sel.addEventListener('change', () => { app.settings.handwritingLang = sel.value; app.saveSettings(); });
     return sel;
   }
+  /** The microphone voice notes and lesson recordings use. The list fills in once the device answers. */
+  function micPicker() {
+    const sel = h('select', { class: 'lang-select', 'aria-label': t('Microphone'), 'data-mic-select': '' });
+    const now = app.settings.micId || '';
+    const add = (id, name) => {
+      const o = h('option', { value: id }, name);
+      if (id === now) o.selected = true;
+      sel.appendChild(o);
+    };
+    add('', t('Default microphone'));
+    listMicrophones().then((mics) => {
+      for (const m of mics) add(m.id, m.label);
+      // a microphone chosen earlier but unplugged now: keep it, so plugging it back in brings it back
+      if (now && !mics.some((m) => m.id === now)) add(now, t('The one chosen before (not connected)'));
+    });
+    sel.addEventListener('change', () => { app.settings.micId = sel.value; app.saveSettings(); });
+    return sel;
+  }
   function languagePicker() {
     const sel = h('select', { class: 'lang-select', 'aria-label': t('Language') });
     const now = app.settings.language || 'auto';
@@ -1352,6 +1372,11 @@ export function createPanels(app) {
             t('The language "Convert to text" reads your handwriting in. Lasso some ink, then choose Convert to text from its menu. Your writing is read on this device and never sent anywhere.')) : null,
           row(t('Ruler snapping'), mkToggle(() => app.ruler.snap, (v) => (app.ruler.snap = v)))
         ),
+        // its own section, near the top, so it is easy to find: voice notes and lesson recordings both use it
+        (voiceAvailable() || lessonAvailable()) ? h('div', { class: 'section', 'data-settings-sound': '1' },
+          h('h5', {}, t('Sound')),
+          row(t('Microphone'), micPicker(),
+            t('Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.'))) : null,
         storage ? h('div', { class: 'section' }, h('h5', {}, t('Storage')), storage) : null,
         backup ? h('div', { class: 'section' }, h('h5', {}, t('Storage')), backup) : null,
         h('div', { class: 'section' },

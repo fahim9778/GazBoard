@@ -1868,3 +1868,23 @@ body.presenting #pagestrip { display: none; }
 .tip-text { margin: 6px 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .tip-actions { display: flex; gap: 8px; }
 .tip-actions .btn { flex: 1 1 0; min-height: 36px; }
+
+/* Voice notes (ui/voice.js): the bar while recording, and the little player above a note */
+.vn-bar {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 60;
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; max-width: calc(100vw - 24px);
+  background: var(--surface); color: var(--text); border: 1px solid var(--stroke);
+  border-radius: 999px; box-shadow: var(--shadow-2); font-size: 13px; white-space: nowrap;
+}
+.vn-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #d13438; animation: lesson-pulse 1.4s ease-in-out infinite; }
+.vn-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vn-time { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.vn-level { flex: none; display: flex; align-items: center; gap: 2px; height: 20px; }
+.vn-level i { display: block; width: 3px; height: 100%; border-radius: 2px; background: #7b5cd6; transform: scaleY(.1); transition: transform .1s linear; }
+.vn-bar .btn { min-height: 30px; border-radius: 999px; padding: 0 12px; }
+@media (max-width: 520px) { .vn-label, .vn-level { display: none; } }
+@media (prefers-reduced-motion: reduce) { .vn-dot { animation: none; } .vn-level i { transition: none; } }
+.vn-pause { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--stroke); background: var(--surface-2); color: var(--text); cursor: pointer; display: grid; place-items: center; }
+.vn-pause:hover { border-color: var(--stroke-2); }
+.vn-bar.paused .vn-dot { animation: none; background: var(--text-2); }
+.vn-bar.paused .vn-level i { opacity: .45; }

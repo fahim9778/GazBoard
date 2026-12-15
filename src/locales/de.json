@@ -1429,5 +1429,21 @@
  "Try it": "Ausprobieren",
  "Next tip": "Nächster Tipp",
  "Tips in the top bar": "Tipps in der oberen Leiste",
- "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "Eine kleine Glühbirne neben den Einstellungen. Jeder Druck zeigt einen kurzen Tipp zu etwas, das GazBoard kann, mit einem Knopf zum Ausprobieren. Sie öffnet sich nie von selbst."
+ "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "Eine kleine Glühbirne neben den Einstellungen. Jeder Druck zeigt einen kurzen Tipp zu etwas, das GazBoard kann, mit einem Knopf zum Ausprobieren. Sie öffnet sich nie von selbst.",
+ "Voice note": "Sprachnotiz",
+ "Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.": "Eine kurze Aufnahme neben einen Schritt heften. Wer die Tafel öffnet, tippt darauf und hört deine Erklärung.",
+ "Microphone": "Mikrofon",
+ "Default microphone": "Standardmikrofon",
+ "The one chosen before (not connected)": "Das zuvor gewählte (nicht verbunden)",
+ "Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.": "Für Sprachnotizen und zum Aufnehmen einer Lektion. Standard folgt dem, was dieses Gerät als sein Mikrofon ansieht. Fehlen die Namen, nimm einmal auf und erlaube das Mikrofon; danach erscheinen sie.",
+ "This device cannot record sound": "Dieses Gerät kann keinen Ton aufnehmen",
+ "A lesson is being recorded. Stop it first, then add a voice note.": "Es wird gerade eine Lektion aufgenommen. Beende sie zuerst und füge dann eine Sprachnotiz hinzu.",
+ "GazBoard could not use a microphone ({why}).": "GazBoard konnte kein Mikrofon verwenden ({why}).",
+ "Recording a voice note": "Sprachnotiz wird aufgenommen",
+ "Too short to keep. Press Done after you have spoken.": "Zu kurz zum Behalten. Drücke Fertig, nachdem du gesprochen hast.",
+ "Could not keep the recording": "Die Aufnahme konnte nicht behalten werden",
+ "This note could not be played on this device": "Diese Notiz kann auf diesem Gerät nicht abgespielt werden",
+ "Microphone {n}": "Mikrofon {n}",
+ "Sound": "Ton",
+ "A <b>tap</b> plays the note and another pauses it, with any tool. While it plays, a tap on its bars jumps there. Drag it next to the step it explains.": "Ein <b>Tippen</b> spielt die Notiz ab, ein weiteres pausiert sie, mit jedem Werkzeug. Während sie läuft, springt ein Tippen auf die Balken an diese Stelle. Zieh sie neben den Schritt, den sie erklärt."
 }

@@ -71,6 +71,7 @@ const PRECACHE_ASSETS = [
   './js/ui/mathedit.js',
   './js/ui/spinner.js',
   './js/ui/finder.js',
+  './js/ui/voice.js',
   './js/ui/phonecard.js',
   './js/lesson.js',
   './js/lesson-tap.js',

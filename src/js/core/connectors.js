@@ -35,6 +35,14 @@ export function useConnectorStore(s) { store = s; }
 const center = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const gone = (o) => !o || o.hidden || (o.type === 'curtain' && o.revealed);
 
+/**
+ * The box an object takes up on screen right now, when that is not its saved size: a voice note
+ * opened up into its player (ui/voice.js sets `liveBox.of`). Arrows, their dots and the selection
+ * box all follow it, so they open and fold with the note.
+ */
+export const liveBox = { of: null };
+export const boxNow = (o) => (liveBox.of && liveBox.of(o)) || worldBounds(o);
+
 /** The box an end is attached to right now, or null for a free end. */
 export function endBox(end) {
   if (!end || !store) return null;
@@ -44,7 +52,7 @@ export function endBox(end) {
     for (const id of store.doc.order) {
       const o = objs[id];
       if (!o || o.groupId !== end.group || o.type === 'connector' || gone(o)) continue;
-      const b = worldBounds(o);
+      const b = boxNow(o);
       box = box ? {
         x: Math.min(box.x, b.x), y: Math.min(box.y, b.y),
         w: Math.max(box.x + box.w, b.x + b.w) - Math.min(box.x, b.x),
@@ -56,7 +64,7 @@ export function endBox(end) {
   if (end.id) {
     const o = objs[end.id];
     if (gone(o) || o.type === 'connector') return null;
-    return worldBounds(o);
+    return boxNow(o);
   }
   return null;
 }

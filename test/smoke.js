@@ -10617,7 +10617,20 @@ async function run(win, app) {
       // a newer delete there does
       const a4 = F.mergeCatalogue(here, { folders: [], bin: { x: { at: t0 + 5000, name: 'X' } }, unbinned: {} });
       const cat = F.catalogueOf(here);
-      return { a1, a2, a3, a4, binnedNow: Bin.isBinned(here, 'x'), travels: !!(cat.bin && cat.bin.x && cat.unbinned && cat.unbinned.x) };`);
+      // in the Bin here since day 0; brought back and deleted again on the other computer on day 20.
+      // Here it must take the newer date: on day 31 it is NOT due to go, on day 51 it is.
+      const D = 24 * 3600 * 1000;
+      const two = { folders: [], boardFolders: {}, bin: { y: { at: t0, name: 'Y', folder: null } }, unbinned: {} };
+      const b1 = F.mergeCatalogue(two, { folders: [], bin: { y: { at: t0 + 20 * D, name: 'Y', folder: 'f1' } }, unbinned: {} });
+      const newer = { at: two.bin.y && two.bin.y.at, folder: two.bin.y && two.bin.y.folder, changed: b1,
+        day31: Bin.expired(two, t0 + 31 * D).includes('y'), day51: Bin.expired(two, t0 + 51 * D).includes('y') };
+      // and an OLDER deletion arriving later never pulls the date back
+      const b2 = F.mergeCatalogue(two, { folders: [], bin: { y: { at: t0, name: 'Y', folder: null } }, unbinned: {} });
+      newer.olderIgnored = !b2 && two.bin.y.at === t0 + 20 * D;
+      return { a1, a2, a3, a4, newer, binnedNow: Bin.isBinned(here, 'x'), travels: !!(cat.bin && cat.bin.x && cat.unbinned && cat.unbinned.x) };`);
+    check('a board deleted again elsewhere keeps the newer deletion date here, so it is not purged on the old one',
+      m.newer.changed && m.newer.at === 1700000000000 + 20 * 86400000 && m.newer.folder === 'f1' && !m.newer.day31 && m.newer.day51 && m.newer.olderIgnored,
+      JSON.stringify(m.newer));
     check('the Bin travels beside the boards like the folders do, and what happened last wins',
       m.a1 === true && m.a2 === true && m.a3 === false && m.a4 === true && m.binnedNow && m.travels, JSON.stringify(m));
   }
@@ -10705,6 +10718,231 @@ async function run(win, app) {
       JSON.stringify(f.tips));
     check('Try it does what the tip says; the dot goes once every tip is seen; Settings can hide the bulb; Ctrl+K is on the shortcuts sheet',
       f.tryIt && f.dotGone && f.hidden && f.inShortcuts, `spinner opened: ${f.tryIt}; dot gone: ${f.dotGone}; hidden: ${f.hidden}; on the sheet: ${f.inShortcuts}`);
+  }
+
+  /* ---- voice notes: record, pin to the board, tap to hear (ui/voice.js) ---- */
+  {
+    const v = await js(`
+      const a = window.app, it = a.interaction, sf = a.surface, s = a.settings;
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const r = {};
+      const was = { autosave: s.autosave, mouse: s.inkWithMouse, gum: navigator.mediaDevices.getUserMedia };
+      s.autosave = false;
+      if (a.panels.open) a.panels.close();
+      a.newBoard(true); a.textEditor.cancel();
+      sf.cam.x = sf.width / 2; sf.cam.y = sf.height / 2; sf.cam.z = 1;
+      // a stand-in microphone: a quiet tone, so the real recorder records something real
+      const ac = new AudioContext();
+      const gumAsked = [];
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        gumAsked.push(JSON.stringify(c));
+        const osc = ac.createOscillator(), gain = ac.createGain(), dest = ac.createMediaStreamDestination();
+        gain.gain.value = 0.3; osc.connect(gain); gain.connect(dest); osc.start();
+        return dest.stream;
+      };
+      const VN = await import('app://board/js/ui/voice.js');
+      r.available = VN.voiceAvailable();
+      // --- record, then Done ---
+      const before = a.store.objects.length;
+      await a.command('insert.voice'); await wait(700);
+      // Pause: time stands still and nothing is recorded; Resume carries on
+      document.querySelector('.vn-bar [data-voice-pause]')?.click();
+      const pausedTime = document.querySelector('.vn-bar .vn-time')?.textContent;
+      r.pause = { label: document.querySelector('.vn-bar .vn-label')?.textContent, cls: document.querySelector('.vn-bar')?.classList.contains('paused'), state: a.voice.rec?.mr.state };
+      await wait(900);
+      r.pause.timeStill = document.querySelector('.vn-bar .vn-time')?.textContent === pausedTime;
+      document.querySelector('.vn-bar [data-voice-pause]')?.click();
+      r.pause.resumed = a.voice.rec?.mr.state;
+      await wait(700);
+      const bar = document.querySelector('.vn-bar');
+      r.bar = { shown: !!bar, time: bar?.querySelector('.vn-time')?.textContent || '', recording: a.voice.recording,
+        meterBars: bar ? bar.querySelectorAll('.vn-level i').length : 0,
+        meterMoving: bar ? [...bar.querySelectorAll('.vn-level i')].some((i) => /scaleY\\(0\\.[2-9]|scaleY\\(1\\)/.test(i.style.transform)) : false };
+      bar?.querySelector('[data-voice-done]')?.click();
+      for (let i = 0; i < 40 && a.store.objects.length === before; i++) await wait(100);
+      const note = a.store.objects.find((o) => o.type === 'voice');
+      r.note = note ? { audio: String(note.audio).slice(0, 11), mime: note.mime, dur: note.dur, bars: (note.wave || []).length,
+        loud: Math.max(...(note.wave || [0])), selected: sf.selection.has(note.id) && sf.selection.size === 1,
+        undo: a.store.undoStack[a.store.undoStack.length - 1]?.label, barGone: !document.querySelector('.vn-bar') } : null;
+      r.asked = gumAsked.length;
+      // --- Cancel throws it away ---
+      const n1 = a.store.objects.length;
+      await a.command('insert.voice'); await wait(800);
+      document.querySelector('.vn-bar [data-voice-cancel]')?.click(); await wait(600);
+      r.cancelled = { same: a.store.objects.length === n1, barGone: !document.querySelector('.vn-bar'), recording: a.voice.recording };
+      // --- it is drawn on the board ---
+      a.store.update(note.id, { x: -84, y: -26 }, 'x');
+      sf.invalidate(); sf.draw();
+      const disc = sf.cam.toScreen(-84 + 26, 15);   // inside the disc, below the white speaker
+      const d = sf.ctx.getImageData(Math.round(disc.x * sf.dpr), Math.round(disc.y * sf.dpr), 1, 1).data;
+      r.drawn = [d[0], d[1], d[2]];
+      // --- a tap plays it, with Select, with the pen, and in View mode ---
+      const rect = sf.canvas.getBoundingClientRect();
+      const ev = (type, x, y, buttons, id = 71) => ({ pointerId: id, pointerType: type, button: 0, buttons, pressure: 0.5,
+        clientX: rect.left + x, clientY: rect.top + y, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false });
+      const reset = () => { it.action = null; it.actionId = null; it.pointers.clear(); it.cancelHold(); };
+      const tap = (type, p) => { reset(); it.onDown(ev(type, p.x, p.y, 1)); it.onUp(ev(type, p.x, p.y, 0)); reset(); };
+      const mid = sf.cam.toScreen(0, 0);
+      const playing = () => ({ id: a.voice.player?.id || null, el: !!a.voice.liveState(a.voice.player?.id) });
+      a.setTool('select'); a.setSelection([]);
+      tap('mouse', mid); r.selectTap = playing(); a.voice.closePlayer();
+      r.notMovedByTap = a.store.get(note.id).x === -84;
+      a.setTool('pen'); s.inkWithMouse = 'yes';
+      const n2 = a.store.objects.length;
+      tap('mouse', mid); r.penTap = { ...playing(), noInk: a.store.objects.length === n2 }; a.voice.closePlayer();
+      // a drag with Select moves it, and does not play it
+      a.setTool('select'); reset();
+      it.onDown(ev('mouse', mid.x, mid.y, 1)); it.onMove(ev('mouse', mid.x + 40, mid.y + 30, 1)); it.onMove(ev('mouse', mid.x + 80, mid.y + 60, 1)); it.onUp(ev('mouse', mid.x + 80, mid.y + 60, 0)); reset();
+      r.drag = { moved: Math.round(a.store.get(note.id).x) === -4, played: !!a.voice.player };
+      a.voice.closePlayer();
+      a.store.update(note.id, { x: -84, y: -26 }, 'x');
+      // the note itself is the player. This machine may have no speakers, so play/pause are stood in for while it runs.
+      const MP = HTMLMediaElement.prototype;
+      const real = { play: MP.play, pause: MP.pause, paused: Object.getOwnPropertyDescriptor(MP, 'paused') };
+      MP.play = function () { this._fake = true; this.dispatchEvent(new Event('play')); return Promise.resolve(); };
+      MP.pause = function () { if (this._fake) { this._fake = false; this.dispatchEvent(new Event('pause')); } };
+      Object.defineProperty(MP, 'paused', { configurable: true, get() { return !this._fake; } });
+      // grey bars: many while it plays, next to none before and after (text edges add a few, more on a scaled screen)
+      const greyIn = () => {
+        sf.invalidate(); sf.draw();
+        const o = a.store.get(note.id), p0 = sf.cam.toScreen(o.x, o.y), d = sf.dpr;
+        const im = sf.ctx.getImageData(Math.round(p0.x * d), Math.round(p0.y * d), Math.round(o.w * sf.cam.z * d), Math.round(o.h * sf.cam.z * d)).data;
+        let n = 0; for (let k = 0; k < im.length; k += 4) if (Math.abs(im[k] - 200) < 8 && Math.abs(im[k + 1] - 198) < 8 && Math.abs(im[k + 2] - 196) < 8) n++;
+        return n;
+      };
+      const discAt = sf.cam.toScreen(-84 + 26, 0), onBars = sf.cam.toScreen(20, 0);
+      const st = () => { const v = a.voice.liveState(note.id); return v ? (v.playing ? 'playing' : 'paused') : 'idle'; };
+      r.player = { noBubble: true };
+      await wait(300);   // anything folding away from the taps above has finished
+      r.player.greyBefore = greyIn();
+      a.setTool('select'); a.setSelection([]);
+      tap('mouse', discAt); await wait(120);
+      r.player.first = st(); r.player.greyPlaying = greyIn();
+      // it opens up: a tap just right of the pill's own edge is still on it
+      await wait(200);
+      { const o = a.store.get(note.id); r.player.opened = !!a.voice.openAt({ x: o.x + o.w + 40, y: o.y + o.h / 2 }); }
+      r.player.underlay = sf.underlays.length > 0;
+      r.player.noBubble = !document.querySelector('.vn-player');
+      // while open, the selection box goes round the whole opened-up player
+      { const o = a.store.get(note.id), bx = sf.selectionBoxFor?.(note.id); r.player.boxWide = sf.selection.has(note.id) && !!bx && bx.w > o.w * 1.5; }
+      // everything that goes by the note's box goes by the opened-up one: the drawn selection box, arrows and their dots, the bar above
+      { const o = a.store.get(note.id), C = await import('app://board/js/core/connectors.js');
+        const eb = C.endBox({ id: note.id }), sb = sf.selectionScreenBox(0), d = it.arrowDots();
+        const bar = document.getElementById('ctxbar').getBoundingClientRect(), rc = sf.canvas.getBoundingClientRect();
+        r.player.follows = { arrowBox: !!eb && Math.round(eb.w) > Math.round(o.w * 1.5), screenBox: !!sb && sb.w > o.w * sf.cam.z * 1.5,
+          eastDot: !!d && d.dots.e.x > o.x + o.w * 1.5, barCentred: Math.abs((bar.left + bar.width / 2 - rc.left) - (sb.x + sb.w / 2)) < 12 || !document.getElementById('ctxbar').classList.contains('show'),
+          noHandles: it.handleAt(sf.cam.toScreen(o.x + o.w, o.y + o.h / 2)) === null }; }
+      // the Play button on the bar above the note says what it will do now
+      const barBtn = () => document.querySelector('#ctxbar [data-voice-bar-play]')?.title || null;
+      r.player.barWhilePlaying = barBtn();
+      tap('mouse', discAt); await wait(300); r.player.second = st(); r.player.barWhilePaused = barBtn();
+      // a pause folds it back into the pill, which keeps its place; the selection box is back
+      { const o = a.store.get(note.id); r.player.pauseFolds = a.voice.openK() === 0 && !a.voice.openAt({ x: o.x + o.w + 40, y: o.y + o.h / 2 }); }
+      r.player.boxBackPaused = !sf.selectionBoxFor?.(note.id);
+      { const o = a.store.get(note.id), C = await import('app://board/js/core/connectors.js'); const eb = C.endBox({ id: note.id });
+        r.player.follows.foldedBack = !!eb && Math.round(eb.w) === Math.round(o.w); }
+      tap('mouse', discAt); await wait(300); r.player.third = st(); r.player.reopened = a.voice.openK() === 1;
+      // a press somewhere else on the board folds it, but the sound carries on
+      { const far = sf.cam.toScreen(-300, 200), rc = sf.canvas.getBoundingClientRect();
+        sf.canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, pointerType: 'mouse', button: 0, buttons: 1, clientX: rc.left + far.x, clientY: rc.top + far.y, bubbles: true }));
+        sf.canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 77, pointerType: 'mouse', button: 0, buttons: 0, clientX: rc.left + far.x, clientY: rc.top + far.y, bubbles: true }));
+        reset(); await wait(300);
+        r.player.outside = { state: st(), folded: a.voice.openK() === 0 }; }
+      // a tap on the folded pill while it plays pauses it; the next carries on and opens it again
+      tap('mouse', discAt); await wait(120); r.player.outside.tapPauses = st();
+      tap('mouse', discAt); await wait(300); r.player.outside.again = st(); r.player.outside.openAgain = a.voice.openK() === 1;
+      // a tap on the bars while it plays jumps there, and it keeps playing
+      tap('mouse', onBars); await wait(120);
+      r.player.jumped = Math.round((a.voice.player?.audio.currentTime || 0) * 10) / 10; r.player.afterJump = st();
+      // moving the note while it plays: it keeps playing, and a tap still pauses it
+      reset();
+      const m0 = sf.cam.toScreen(0, 0);
+      it.onDown(ev('mouse', m0.x, m0.y, 1)); it.onMove(ev('mouse', m0.x + 60, m0.y + 40, 1)); it.onMove(ev('mouse', m0.x + 120, m0.y + 80, 1)); it.onUp(ev('mouse', m0.x + 120, m0.y + 80, 0)); reset();
+      await wait(150);
+      r.player.whileMoved = { state: st(), moved: Math.round(a.store.get(note.id).x) === 36 };
+      tap('mouse', sf.cam.toScreen(36 + 26, 60)); await wait(120);
+      r.player.whileMoved.afterTap = st();
+      a.store.update(note.id, { x: -84, y: -26 }, 'x');
+      a.voice.closePlayer(); await wait(300);
+      r.player.idleAfter = st(); r.player.greyAfter = greyIn();
+      { const o = a.store.get(note.id); r.player.foldedAway = !a.voice.fold && !a.voice.openAt({ x: o.x + o.w + 40, y: o.y + o.h / 2 }); }
+      MP.play = real.play; MP.pause = real.pause; Object.defineProperty(MP, 'paused', real.paused);
+      // the player goes when the note does
+      a.voice.play(note.id); r.playCall = !!a.voice.player;
+      a.store.remove ? a.store.remove([note.id], 'x') : a.store.delete([note.id], 'x');
+      await wait(120);
+      r.playerGoesWithNote = !a.voice.player;
+      a.command('undo'); r.undoBack = !!a.store.get(note.id);
+      // --- copy and paste make a second note with the same sound ---
+      a.setTool('select'); a.setSelection([note.id]); a.command('edit.copy'); a.paste();
+      const vs = a.store.objects.filter((o) => o.type === 'voice');
+      r.pasted = { n: vs.length, same: vs.length === 2 && vs[0].audio === vs[1].audio && vs[0].id !== vs[1].id };
+      // cut takes it away; paste brings it back with its sound
+      const extra = vs.find((o) => o.id !== note.id);
+      a.setSelection([extra.id]); a.command('edit.cut');
+      r.cut = { gone: !a.store.get(extra.id) };
+      a.paste();
+      const vs2 = a.store.objects.filter((o) => o.type === 'voice');
+      r.cut.back = vs2.length === 2 && vs2.every((o) => o.audio === note.audio);
+      // --- saved and opened again, it is still a note that plays ---
+      const json = JSON.stringify(a.store.toJSON());
+      const back = JSON.parse(json).objects;
+      const list = Array.isArray(back) ? back : Object.values(back || {});
+      const saved = list.find((o) => o && o.id === note.id);
+      r.saved = !!saved && saved.type === 'voice' && saved.audio === note.audio && saved.dur === note.dur;
+      // --- SVG export: a picture of the pin ---
+      const { buildSvg } = await import('app://board/js/export.js');
+      let svg = ''; try { const out = buildSvg(a, { x: -200, y: -100, w: 400, h: 200 }); svg = typeof out === 'string' ? out : (out && out.svg) || ''; } catch (e) { svg = 'err ' + e.message; }
+      r.svg = /<image[^>]*data:image\\/png[^>]*><title>Voice note<\\/title>/.test(svg);
+      // --- Find anything, the Insert menu and Settings know about it ---
+      const { findActions } = await import('app://board/js/ui/finder.js');
+      r.find = findActions(a).some((x) => x.id === 'insert.voice');
+      a.panels.settings(); await wait(300);
+      const sel = document.querySelector('[data-mic-select]');
+      r.settings = { row: !!sel, first: sel?.options[0]?.value === '', ownSection: !!sel?.closest('[data-settings-sound]') };
+      if (sel) { sel.value = ''; }
+      a.panels.close();
+      // the chosen microphone is the one asked for
+      s.micId = 'mic-two'; gumAsked.length = 0;
+      await a.voice.start(); await wait(300); await a.voice.finish(false);
+      r.micAsked = gumAsked[0] || '';
+      s.micId = '';
+      navigator.mediaDevices.getUserMedia = was.gum;
+      document.getElementById('hints').innerHTML = '';
+      a.clipboard = []; a.clipStamp = null;
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+      try { ac.close(); } catch {}
+      s.autosave = was.autosave; s.inkWithMouse = was.mouse;
+      a.setSelection([]); a.newBoard(true);
+      return r;`);
+    check('a voice note records from the microphone, shows its bar, and lands on the board selected when Done is pressed',
+      v.available && v.bar.shown && v.bar.recording && /^0:01/.test(v.bar.time) && v.bar.meterBars >= 10 && v.bar.meterMoving && v.note && v.note.audio === 'data:audio/' && v.note.dur >= 1 && v.note.bars === 40 && v.note.loud > 0 && v.note.selected && v.note.barGone && v.note.undo === 'voice note',
+      JSON.stringify({ available: v.available, bar: v.bar, note: v.note, asked: v.asked }));
+    check('recording can be paused and resumed: the clock stands still and the paused time is not in the note',
+      v.pause.cls && v.pause.state === 'paused' && v.pause.timeStill && v.pause.resumed === 'recording' && v.note && v.note.dur >= 1.1 && v.note.dur < 1.9,
+      JSON.stringify({ pause: v.pause, dur: v.note && v.note.dur }));
+    check('Cancel throws a voice note away and leaves the board as it was',
+      v.cancelled.same && v.cancelled.barGone && !v.cancelled.recording, JSON.stringify(v.cancelled));
+    check('a voice note is drawn on the board as a pin with a purple speaker',
+      v.drawn[2] > 150 && v.drawn[0] < 160 && v.drawn[1] < 130, `pixel on the speaker disc: rgb(${v.drawn})`);
+    check('a tap plays a voice note with Select and with the pen, leaves no ink, and a drag only moves it',
+      v.selectTap.id && v.selectTap.el && v.notMovedByTap && v.penTap.id && v.penTap.el && v.penTap.noInk && v.drag.moved && !v.drag.played,
+      JSON.stringify({ select: v.selectTap, notMoved: v.notMovedByTap, pen: v.penTap, drag: v.drag }));
+    check('the note itself is the player: a tap opens it up and plays (the selection box, its bar, arrows and their dots all follow the whole player), the next pauses and folds it back, the next carries on; a press elsewhere folds it and the sound carries on; the bars not yet heard are grey; a tap on the bars jumps there; moving it while it plays changes nothing; no second bubble',
+      v.player.noBubble && v.player.underlay && v.player.opened && v.player.foldedAway && v.player.first === 'playing'
+        && v.player.barWhilePlaying === 'Pause' && v.player.barWhilePaused === 'Play' && v.player.boxWide && Object.values(v.player.follows).every(Boolean) && v.player.pauseFolds && v.player.boxBackPaused && v.player.reopened
+        && v.player.outside.state === 'playing' && v.player.outside.folded && v.player.outside.tapPauses === 'paused' && v.player.outside.again === 'playing' && v.player.outside.openAgain && v.player.second === 'paused' && v.player.third === 'playing'
+        && v.player.greyPlaying > 100 && v.player.greyPlaying > 10 * Math.max(v.player.greyBefore, v.player.greyAfter) && v.player.jumped > 0.3 && v.player.afterJump === 'playing'
+        && v.player.whileMoved.state === 'playing' && v.player.whileMoved.moved && v.player.whileMoved.afterTap === 'paused' && v.player.idleAfter === 'idle',
+      JSON.stringify(v.player));
+    check('the player goes when its note is deleted, and undo brings the note back',
+      v.playCall && v.playerGoesWithNote && v.undoBack, `played ${v.playCall}; player gone ${v.playerGoesWithNote}; back ${v.undoBack}`);
+    check('a voice note keeps its sound through copy and paste, cut and paste, and saving',
+      v.pasted.n === 2 && v.pasted.same && v.cut.gone && v.cut.back && v.saved, JSON.stringify({ pasted: v.pasted, cut: v.cut, saved: v.saved }));
+    check('an SVG export shows a voice note as a picture of its pin',
+      v.svg === true, `svg has the picture: ${v.svg}`);
+    check('Find anything offers a voice note; Settings has the microphone chooser; the chosen microphone is the one used',
+      v.find && v.settings.row && v.settings.first && v.settings.ownSection && /mic-two/.test(v.micAsked), JSON.stringify({ find: v.find, settings: v.settings, asked: v.micAsked }));
   }
 
   /* ---- panning for machines with no pen ---- *

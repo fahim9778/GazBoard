@@ -181,3 +181,23 @@ export function outlineAlong(o, a, b, radius) {
 export function normalizeBox(b) {
   return { x: b.w < 0 ? b.x + b.w : b.x, y: b.h < 0 ? b.y + b.h : b.y, w: Math.abs(b.w), h: Math.abs(b.h) };
 }
+
+/**
+ * The voice note a tap at `p` would play, or null. Like an answer cover, ink drawn over it is looked
+ * straight through (a circle round it, an arrow at it); anything else on top is what the tap is on.
+ */
+export const voiceOpen = { at: null };   // ui/voice.js: (p) => the opened-up note under p, or null
+
+export function voiceAt(store, p, tol = 6) {
+  // a note opened up into its player is wider than itself while it plays; that whole width is the note
+  const wide = voiceOpen.at ? voiceOpen.at(p) : null;
+  if (wide) return wide;
+  const order = store.doc.order;
+  for (let i = order.length - 1; i >= 0; i--) {
+    const o = store.doc.objects[order[i]];
+    if (!o || o.type === 'stroke' || o.type === 'connector' || ghost(o)) continue;
+    if (!hitObject(o, p, tol)) continue;
+    return o.type === 'voice' ? o : null;
+  }
+  return null;
+}

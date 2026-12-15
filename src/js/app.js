@@ -40,6 +40,7 @@ import { SpinnerWheel } from './ui/spinner.js';
 import { PageStrip } from './ui/pagestrip.js';
 import { createPanels } from './ui/panels.js';
 import { Finder, Tips } from './ui/finder.js';
+import { VoiceNotes } from './ui/voice.js';
 import { showContextMenu, updateSelectionBar } from './ui/contextmenu.js';
 import { PhoneCard } from './ui/phonecard.js';
 import { LessonRecorder } from './lesson.js';
@@ -127,6 +128,8 @@ export const DEFAULT_SETTINGS = {
   recordPointer: false,
   // the language handwriting is read in when converted to text; 'auto' follows the app's own language
   handwritingLang: 'auto',
+  // the microphone voice notes and lesson recordings use; '' is the device's default
+  micId: '',
   // Holding the pen still opens the menu (on bare board) or picks up what is
   // under it. Off: a pen only ever writes - for anyone who fills in small
   // shapes, or uses the pen's side button for menus. A finger keeps the hold.
@@ -277,6 +280,7 @@ class App {
     this.panels = createPanels(this);
     this.finder = new Finder(this);    // Ctrl+K: every tool, setting and board from one box
     this.tips = new Tips(this);        // the light bulb of tips in the top bar
+    this.voice = new VoiceNotes(this); // voice notes: a short recording pinned to the board
     this.interaction = new Interaction(this);
     // Links to other boards show those boards' names and pictures: when the list changes, so do they.
     this.backStack = [];
@@ -2810,6 +2814,8 @@ class App {
       case 'insert.document': pickAndInsertDocument(this); break;
       case 'insert.table': this.addTable(); break;
       case 'insert.curtain': this.addCurtain(); break;
+      case 'insert.voice': return this.voice.toggle();
+      case 'voice.play': { const o = this.selected.find((x) => x.type === 'voice'); if (o) this.voice.play(o.id); break; }
       case 'insert.boardlink': this.pickBoardLink(); break;
       case 'board.back': this.goBack(); break;
       case 'curtain.reveal': this.revealSelectedCurtains(); break;

@@ -1429,5 +1429,21 @@
  "Try it": "চেষ্টা করুন",
  "Next tip": "পরের টিপ",
  "Tips in the top bar": "ওপরের বারে টিপস",
- "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "সেটিংসের পাশে ছোট একটা বাতি। প্রতিবার চাপলে GazBoard কী কী পারে তা নিয়ে একটা ছোট টিপ দেখায়, সাথে চেষ্টা করার বোতাম। এটা নিজে থেকে কখনো খোলে না।"
+ "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "সেটিংসের পাশে ছোট একটা বাতি। প্রতিবার চাপলে GazBoard কী কী পারে তা নিয়ে একটা ছোট টিপ দেখায়, সাথে চেষ্টা করার বোতাম। এটা নিজে থেকে কখনো খোলে না।",
+ "Voice note": "ভয়েস নোট",
+ "Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.": "কোনো ধাপের পাশে একটি ছোট রেকর্ডিং রাখুন। যে-ই বোর্ডটি খুলবে, সে ট্যাপ করে আপনার ব্যাখ্যা শুনতে পারবে।",
+ "Microphone": "মাইক্রোফোন",
+ "Default microphone": "ডিফল্ট মাইক্রোফোন",
+ "The one chosen before (not connected)": "আগে বেছে নেওয়া মাইক্রোফোন (সংযুক্ত নেই)",
+ "Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.": "ভয়েস নোট আর পাঠ রেকর্ড করার জন্য ব্যবহৃত হয়। ডিফল্ট মানে এই ডিভাইস যেটিকে মাইক্রোফোন ধরে। নাম না দেখালে একবার রেকর্ড করে মাইক্রোফোনের অনুমতি দিন; তারপর নামগুলো দেখা যাবে।",
+ "This device cannot record sound": "এই ডিভাইসে শব্দ রেকর্ড করা যায় না",
+ "A lesson is being recorded. Stop it first, then add a voice note.": "একটি পাঠ রেকর্ড হচ্ছে। আগে সেটি থামান, তারপর ভয়েস নোট যোগ করুন।",
+ "GazBoard could not use a microphone ({why}).": "GazBoard মাইক্রোফোন ব্যবহার করতে পারেনি ({why})।",
+ "Recording a voice note": "ভয়েস নোট রেকর্ড হচ্ছে",
+ "Too short to keep. Press Done after you have spoken.": "রাখার জন্য খুব ছোট। কথা বলার পরে \"হয়ে গেছে\" চাপুন।",
+ "Could not keep the recording": "রেকর্ডিংটি রাখা গেল না",
+ "This note could not be played on this device": "এই ডিভাইসে নোটটি বাজানো গেল না",
+ "Microphone {n}": "মাইক্রোফোন {n}",
+ "Sound": "শব্দ",
+ "A <b>tap</b> plays the note and another pauses it, with any tool. While it plays, a tap on its bars jumps there. Drag it next to the step it explains.": "যেকোনো টুল দিয়ে একটি <b>ট্যাপে</b> নোটটি বাজে, আরেক ট্যাপে থামে। বাজার সময় বারগুলোর ওপর ট্যাপ করলে সেখানে চলে যায়। যে ধাপটি ব্যাখ্যা করে, তার পাশে টেনে রাখুন।"
 }

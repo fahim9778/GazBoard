@@ -1429,5 +1429,21 @@
  "Try it": "جرّبها",
  "Next tip": "النصيحة التالية",
  "Tips in the top bar": "نصائح في الشريط العلوي",
- "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "مصباح صغير بجوار الإعدادات. كل ضغطة تعرض نصيحة قصيرة عن شيء يستطيعه GazBoard، مع زر لتجربته. لا يفتح من تلقاء نفسه أبدًا."
+ "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "مصباح صغير بجوار الإعدادات. كل ضغطة تعرض نصيحة قصيرة عن شيء يستطيعه GazBoard، مع زر لتجربته. لا يفتح من تلقاء نفسه أبدًا.",
+ "Voice note": "ملاحظة صوتية",
+ "Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.": "ضع تسجيلًا قصيرًا بجانب خطوة. من يفتح اللوحة ينقر عليه فيسمع شرحك.",
+ "Microphone": "الميكروفون",
+ "Default microphone": "الميكروفون الافتراضي",
+ "The one chosen before (not connected)": "الميكروفون المختار سابقًا (غير متصل)",
+ "Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.": "يُستخدم للملاحظات الصوتية ولتسجيل درس. الافتراضي يتبع ما يعدّه هذا الجهاز ميكروفونه. إذا لم تظهر الأسماء، سجّل مرة واحدة واسمح باستخدام الميكروفون؛ ستظهر بعد ذلك.",
+ "This device cannot record sound": "لا يستطيع هذا الجهاز تسجيل الصوت",
+ "A lesson is being recorded. Stop it first, then add a voice note.": "يجري تسجيل درس. أوقفه أولًا، ثم أضف ملاحظة صوتية.",
+ "GazBoard could not use a microphone ({why}).": "تعذّر على GazBoard استخدام ميكروفون ({why}).",
+ "Recording a voice note": "جارٍ تسجيل ملاحظة صوتية",
+ "Too short to keep. Press Done after you have spoken.": "أقصر من أن يُحفظ. اضغط «تم» بعد أن تتكلم.",
+ "Could not keep the recording": "تعذّر حفظ التسجيل",
+ "This note could not be played on this device": "تعذّر تشغيل هذه الملاحظة على هذا الجهاز",
+ "Microphone {n}": "ميكروفون {n}",
+ "Sound": "الصوت",
+ "A <b>tap</b> plays the note and another pauses it, with any tool. While it plays, a tap on its bars jumps there. Drag it next to the step it explains.": "<b>نقرة</b> تشغّل الملاحظة وأخرى توقفها مؤقتًا، بأي أداة. أثناء التشغيل، النقر على أشرطتها ينتقل إلى ذلك الموضع. اسحبها بجانب الخطوة التي تشرحها."
 }

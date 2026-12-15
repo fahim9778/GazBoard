@@ -1429,5 +1429,21 @@
  "Try it": "試試看",
  "Next tip": "下一則提示",
  "Tips in the top bar": "頂端列中的提示",
- "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "設定旁邊的一個小燈泡。每按一次，顯示一則關於 GazBoard 功能的簡短提示，並附上試用按鈕。它從不會自動開啟。"
+ "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "設定旁邊的一個小燈泡。每按一次，顯示一則關於 GazBoard 功能的簡短提示，並附上試用按鈕。它從不會自動開啟。",
+ "Voice note": "語音便箋",
+ "Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.": "在某個步驟旁邊放一段簡短錄音。開啟白板的人點一下，就能聽到你的講解。",
+ "Microphone": "麥克風",
+ "Default microphone": "預設麥克風",
+ "The one chosen before (not connected)": "之前選擇的麥克風（未連接）",
+ "Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.": "用於語音便箋和錄製課程。「預設」跟隨此裝置當作麥克風的那一個。如果沒有顯示名稱，請先錄一次並允許使用麥克風，之後名稱就會出現。",
+ "This device cannot record sound": "此裝置無法錄音",
+ "A lesson is being recorded. Stop it first, then add a voice note.": "正在錄製課程。請先停止錄製，再新增語音便箋。",
+ "GazBoard could not use a microphone ({why}).": "GazBoard 無法使用麥克風（{why}）。",
+ "Recording a voice note": "正在錄製語音便箋",
+ "Too short to keep. Press Done after you have spoken.": "太短，未保留。說完話後再按「完成」。",
+ "Could not keep the recording": "無法保留這段錄音",
+ "This note could not be played on this device": "此裝置無法播放這則便箋",
+ "Microphone {n}": "麥克風 {n}",
+ "Sound": "聲音",
+ "A <b>tap</b> plays the note and another pauses it, with any tool. While it plays, a tap on its bars jumps there. Drag it next to the step it explains.": "用任何工具<b>點一下</b>即可播放，再點一下暫停。播放時點波形條可跳到那裡。把它拖到它所講解的那個步驟旁邊。"
 }

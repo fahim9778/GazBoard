@@ -1429,5 +1429,21 @@
  "Try it": "Pruébalo",
  "Next tip": "Siguiente consejo",
  "Tips in the top bar": "Consejos en la barra superior",
- "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "Una bombilla pequeña junto a Ajustes. Cada pulsación muestra un consejo breve sobre algo que GazBoard puede hacer, con un botón para probarlo. Nunca se abre sola."
+ "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "Una bombilla pequeña junto a Ajustes. Cada pulsación muestra un consejo breve sobre algo que GazBoard puede hacer, con un botón para probarlo. Nunca se abre sola.",
+ "Voice note": "Nota de voz",
+ "Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.": "Deja una grabación corta junto a un paso. Quien abra la pizarra la toca y te oye explicarlo.",
+ "Microphone": "Micrófono",
+ "Default microphone": "Micrófono predeterminado",
+ "The one chosen before (not connected)": "El elegido antes (no conectado)",
+ "Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.": "Se usa para las notas de voz y para grabar una clase. Predeterminado sigue al que este dispositivo considera su micrófono. Si faltan los nombres, graba una vez y permite el micrófono; aparecerán después.",
+ "This device cannot record sound": "Este dispositivo no puede grabar sonido",
+ "A lesson is being recorded. Stop it first, then add a voice note.": "Se está grabando una clase. Detenla primero y luego añade una nota de voz.",
+ "GazBoard could not use a microphone ({why}).": "GazBoard no pudo usar un micrófono ({why}).",
+ "Recording a voice note": "Grabando una nota de voz",
+ "Too short to keep. Press Done after you have spoken.": "Demasiado corta para guardarla. Pulsa Listo después de hablar.",
+ "Could not keep the recording": "No se pudo guardar la grabación",
+ "This note could not be played on this device": "Esta nota no se puede reproducir en este dispositivo",
+ "Microphone {n}": "Micrófono {n}",
+ "Sound": "Sonido",
+ "A <b>tap</b> plays the note and another pauses it, with any tool. While it plays, a tap on its bars jumps there. Drag it next to the step it explains.": "Un <b>toque</b> reproduce la nota y otro la pausa, con cualquier herramienta. Mientras suena, un toque en sus barras salta a ese punto. Arrástrala junto al paso que explica."
 }

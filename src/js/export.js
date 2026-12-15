@@ -6,7 +6,7 @@ import { pageRects } from './core/pages.js';
 import { wrapText, boxesIntersect } from './core/util.js';
 import { objectRuns, layoutRich, effective, needsRich, chipColours, chipPad } from './core/richtext.js';
 import { layoutPages, PAPER } from './ui/pdfdialog.js';
-import { FONT, faceOf, CURTAIN_COLOR, drawBoardLink, linkRectsOf, getImage, setDarkBoard, isDarkBoard, pencilDarkness, pencilWidth, isLineArt } from './core/render.js';
+import { FONT, faceOf, CURTAIN_COLOR, drawBoardLink, drawVoice, linkRectsOf, getImage, setDarkBoard, isDarkBoard, pencilDarkness, pencilWidth, isLineArt } from './core/render.js';
 import { refLabel, refMissing, lookupBoard } from './core/boardrefs.js';
 import { Store } from './core/store.js';
 import { useConnectorStore } from './core/connectors.js';
@@ -256,6 +256,14 @@ function svgObjects(objects, meas) {
       cx.scale(k, k); cx.translate(-o.x, -o.y);
       drawBoardLink(cx, { ...o, rotation: 0 }, null);
       parts.push(`<image x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" href="${cv.toDataURL('image/png')}"${rot}><title>${esc(refLabel(o.board || {}))}</title></image>`);
+    } else if (o.type === 'voice') {
+      // a voice note goes out as a picture of its pin; an SVG cannot play the sound
+      const k = 2, cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.ceil(o.w * k)); cv.height = Math.max(1, Math.ceil(o.h * k));
+      const cx = cv.getContext('2d');
+      cx.scale(k, k); cx.translate(-o.x, -o.y);
+      drawVoice(cx, { ...o, rotation: 0 });
+      parts.push(`<image x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" href="${cv.toDataURL('image/png')}"${rot}><title>${esc(t('Voice note'))}</title></image>`);
     } else if (o.type === 'shape') {
       parts.push(shapeSvg(o, rot));
       if (o.text) parts.push(textSvg(meas, o.text, o.x + 10, o.y + 10, o.w - 20, o.h - 20, { align: 'center', valign: 'middle', color: o.textColor || '#201f1e', size: o.fontSize || 20, runs: objectRuns(o), bold: o.bold, italic: o.italic, font: o.font }, rot));

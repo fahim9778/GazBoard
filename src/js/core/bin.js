@@ -100,7 +100,9 @@ export function binCatalogue(s) { return { bin: binOf(s), unbinned: unbinnedOf(s
  *
  * A board deleted there is put in the Bin here too - unless it was brought back
  * here after it was deleted there. A board brought back there leaves the Bin
- * here, if it was deleted before that. What happened most recently wins.
+ * here, if it was deleted before that. A board in both Bins keeps the newer
+ * deletion date, so its 30 days run from the last time it was deleted.
+ * What happened most recently wins.
  */
 export function mergeBin(s, inc) {
   if (!inc || typeof inc !== 'object') return false;
@@ -116,7 +118,10 @@ export function mergeBin(s, inc) {
   const incBin = inc.bin && typeof inc.bin === 'object' && !Array.isArray(inc.bin) ? inc.bin : {};
   for (const [id, e] of Object.entries(incBin)) {
     if (!isId(id) || !e || !isTime(e.at)) continue;
-    if (bin[id] || (back[id] && back[id] >= e.at)) continue;
+    if (back[id] && back[id] >= e.at) continue;
+    // already in the Bin here: keep whichever deletion is newer. A board brought back and deleted again
+    // elsewhere starts a fresh 30 days, and this copy must not purge it on the old date.
+    if (bin[id] && bin[id].at >= e.at) continue;
     bin[id] = { at: e.at, name: typeof e.name === 'string' ? e.name.slice(0, 200) : '', folder: isId(e.folder) ? e.folder : null };
     changed = true;
   }

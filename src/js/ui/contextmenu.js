@@ -210,6 +210,14 @@ export function updateSelectionBar(app) {
     bar.appendChild(mk(t('Edit maths (F2)'), 'maths', () => app.beginMathEdit(sel[0])));
   if (sel.length === 1 && sel[0].type === 'graph')
     bar.appendChild(mk(t('Edit graph (F2)'), 'graph', () => app.beginGraphEdit(sel[0])));
+  // a voice note: hear it
+  if (sel.length === 1 && sel[0].type === 'voice') {
+    const note = sel[0];
+    const playing = app.voice?.playingId === note.id;
+    const b = mk(playing ? t('Pause') : t('Play'), playing ? 'pause' : 'play', () => app.voice?.play(note.id));
+    b.dataset.voiceBarPlay = note.id;
+    bar.appendChild(b);
+  }
   // a card for another board: open it, or point it at a different one
   if (sel.length === 1 && sel[0].type === 'boardlink') {
     const card = sel[0];
@@ -268,6 +276,26 @@ function appendMoreActions(app, bar) {
     showContextMenu(app, { clientX: r.left + r.width - 12, clientY: r.bottom + 4 }, true);
   });
   bar.appendChild(button);
+}
+
+/** The bar's Play button shows what a press would do now: Pause while the note plays, Play otherwise. */
+export function syncVoiceButton(app) {
+  const b = document.querySelector('#ctxbar [data-voice-bar-play]');
+  if (!b) return;
+  const playing = app.voice?.playingId === b.dataset.voiceBarPlay;
+  const title = playing ? t('Pause') : t('Play');
+  if (b.title === title) return;
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  b.innerHTML = icon(playing ? 'pause' : 'play', 17);
+}
+
+/** Keep the bar over the selection while it changes size on screen (a voice note opening up), without rebuilding it. */
+export function followSelectionBar(app) {
+  const bar = document.getElementById('ctxbar');
+  if (!bar || !bar.classList.contains('show') || bar.dataset.mode === 'format' || app.textEditor.active) return;
+  const box = app.surface.selectionScreenBox(10);
+  if (box) placeBar(bar, box, !!app.interaction?.selectionHasDots?.());
 }
 
 /*

@@ -185,7 +185,7 @@ export class LessonRecorder {
       let stream = o.stream || null;
       let micNote = '';
       if (!stream && !o.silent && format.audio) {
-        const res = await openMicrophone();
+        const res = await openMicrophone(this.app.settings?.micId);
         stream = res.stream; micNote = res.why;
       }
       if (!stream && !o.silent) {
@@ -558,17 +558,29 @@ export class LessonRecorder {
   toggle() { return this.recording ? this.stop() : this.start(); }
 }
 
-/** The microphone, with the room's echo and hum taken out by the browser. Never throws. */
-async function openMicrophone() {
+/**
+ * The microphone, with the room's echo and hum taken out by the browser. Never throws.
+ * `deviceId`: the one chosen in Settings; if it has been unplugged, the usual one is used instead.
+ * Shared by Record a lesson and the voice notes (ui/voice.js).
+ */
+export async function openMicrophone(deviceId = '') {
   try {
     // macOS asks the person first, and only when GazBoard says what it wants the microphone for
     if (window.board && typeof window.board.askMicrophone === 'function') {
       const ok = await window.board.askMicrophone();
       if (ok === false) return { stream: null, why: t('not allowed') };
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false
-    });
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    if (deviceId) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: deviceId } }, video: false });
+        return { stream, why: '' };
+      } catch (e) {
+        // the chosen microphone is not there today (unplugged, another computer): the usual one will do
+        if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e;
+      }
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
     return { stream, why: '' };
   } catch (e) {
     const why = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? t('not allowed')

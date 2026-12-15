@@ -13,6 +13,7 @@ import { t } from '../i18n.js';
 import { rememberRecentPen } from './radial.js';
 import { phoneAvailable } from './phonecard.js';
 import { lessonAvailable } from '../lesson.js';
+import { voiceAvailable } from './voice.js';
 
 const TOOL_ICON = {
   select: 'select', lasso: 'lasso', pen: 'pen', highlighter: 'highlighter',
@@ -368,6 +369,7 @@ function initPhoneToolbar(app, bar) {
       menuItem(t('Document (Word, PowerPoint, PDF)…'), 'doc', () => app.command('insert.document')),
       menuItem(t('Table'), 'table', () => app.command('insert.table')),
       menuItem(t('Answer cover'), 'curtain', () => app.command('insert.curtain')),
+      voiceAvailable() ? menuItem(app.voice?.recording ? t('Stop recording') : t('Voice note'), 'mic', () => app.command('insert.voice')) : null,
       menuItem(t('Link to a board…'), 'link', () => app.command('insert.boardlink'))
     ), { key: 'add' });
   });
@@ -893,6 +895,7 @@ export function openInsertPopover(app, anchor) {
     menuItem(t('Maths'), 'maths', () => app.command('insert.math')),
     menuItem(t('Formula graph'), 'graph', () => app.command('insert.graph')),
     menuItem(t('Answer cover'), 'curtain', () => app.command('insert.curtain')),
+    voiceAvailable() ? menuItem(app.voice?.recording ? t('Stop recording') : t('Voice note'), 'mic', () => app.command('insert.voice')) : null,
     menuItem(t('Link to a board…'), 'link', () => app.command('insert.boardlink'), { key: '@' }),
     h('div', { class: 'menu-sep' }),
     menuItem(t('Paste from clipboard'), 'copy', () => app.command('edit.paste'), { key: 'Ctrl+V' }),

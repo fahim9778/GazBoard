@@ -7,7 +7,7 @@ import { pageRects, pageIndexForBox, pageIndexForBoxIn, stripBounds } from './pa
 import { boxesIntersect, wrapText } from './util.js';
 import { quoteFor } from './quotes.js';
 import { currentLanguage } from '../i18n.js';
-import { route as connectorRoute, midPoint } from './connectors.js';
+import { route as connectorRoute, midPoint, boxNow } from './connectors.js';
 
 /*
  * A canvas the board on screen is painted into - the only kind an imported PDF
@@ -41,6 +41,7 @@ export class Surface {
     this.width = 0; this.height = 0;
     this.dirty = true;
     this.overlays = [];        // fn(ctx, surface) drawn in screen space
+    this.underlays = [];       // fn(ctx, surface) drawn in board space, over the board but under the selection box (a voice note playing)
     this.wet = null;           // in-progress stroke object
     this.laser = [];           // pointer trail: {x,y,t} world points, never saved
     this.ghosts = [];          // View mode highlighter marks: {obj,t}, fade by themselves, never saved
@@ -316,12 +317,12 @@ export class Surface {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  selectionBounds() {
+  selectionBounds(onScreen = false) {
     let b = null;
     for (const id of this.selection) {
       const o = this.store.get(id);
       if (!o) continue;
-      const ob = worldBounds(o);
+      const ob = onScreen ? boxNow(o) : worldBounds(o);
       b = b ? {
         x: Math.min(b.x, ob.x), y: Math.min(b.y, ob.y),
         w: Math.max(b.x + b.w, ob.x + ob.w) - Math.min(b.x, ob.x),
@@ -339,7 +340,8 @@ export class Surface {
   }
 
   selectionScreenBox(pad = 6) {
-    const b = this.selectionBounds();
+    // as it looks on screen: a voice note opened into its player is that wide (moves and resizes use selectionBounds)
+    const b = this.selectionBounds(true);
     if (!b) return null;
     const p = this.cam.toScreen(b.x, b.y);
     return { x: p.x - pad, y: p.y - pad, w: b.w * this.cam.z + pad * 2, h: b.h * this.cam.z + pad * 2 };
@@ -1221,10 +1223,22 @@ export class Surface {
       }
     }
 
+    if (this.underlays.length) {
+      ctx.save();
+      ctx.setTransform(this.dpr * cam.z, 0, 0, this.dpr * cam.z, this.dpr * cam.x, this.dpr * cam.y);
+      for (const fn of this.underlays) fn(ctx, this);
+      ctx.restore();
+    }
+
     const lone = this.selection.size === 1 ? this.store.get([...this.selection][0]) : null;
     if (lone && lone.type === 'connector') {
       // an arrow on its own is handled by its ends and its middle, not by a box
       this.drawArrowChrome(ctx, lone);
+    } else if (lone && this.selectionBoxFor && this.selectionBoxFor(lone.id)) {
+      // a voice note opened up into its player: the box goes round the whole player, without handles
+      // (they would stretch the folded pill, which is what the note really is)
+      const box = this.selectionScreenBox();
+      if (box) drawSelection(ctx, box, { handles: false });
     } else if (this.selection.size) {
       const locked = this.selectionIsLocked();
       if (this.selection.size > 1) for (const id of this.selection) { const o = this.store.get(id); if (o) drawMemberOutline(ctx, cam, o); }

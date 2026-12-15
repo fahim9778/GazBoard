@@ -2,7 +2,7 @@
 
 import { uid, bboxOfPoints, clamp, dist, simplify, unionBox } from './util.js';
 import { boundsOf, worldBounds, withAttached, withGroups} from './store.js';
-import { pick, pickAll, inBox, inLasso, strokesAlong, normalizeBox, curtainAt, toLocal, outlineAlong, ghost } from './hit.js';
+import { pick, pickAll, inBox, inLasso, strokesAlong, normalizeBox, curtainAt, voiceAt, toLocal, outlineAlong, ghost } from './hit.js';
 import { handlePositions, HANDLE, HANDLES, drawShape, inkPaint, linkRectsOf, inQuad } from './render.js';
 import { translateObject, scaleObject, rotateObjectAround, normalizeRect, anchorFor, CURSORS } from './transform.js';
 import { recognize, fitError, MAX_FIT_ERROR } from './recognize.js';
@@ -462,7 +462,13 @@ export class Interaction {
      * Shift still extends a selection wherever it already did.
      */
     if ((e.ctrlKey || e.metaKey) && !this.spaceDown && e.button === 0 && !handleSelection) {
-      // Ctrl+click on a link to another board follows it, whatever is in your hand
+      // Ctrl+click on a voice note plays it, and on a link to another board follows it, whatever is in your hand
+      const note = this.app.viewMode ? null : voiceAt(this.store, wp, 4 / this.surface.cam.z);
+      if (note) {
+        this.action = null; this.actionId = null; this.cancelHold();
+        this.app.voice?.play(note.id, wp);
+        return;
+      }
       const link = this.linkAt(wp);
       if (link) {
         this.action = null; this.actionId = null; this.cancelHold();
@@ -701,6 +707,9 @@ export class Interaction {
           this.action.link = link;
           this.action.linkSp = sp;
         }
+        // a click on a voice note plays it - unless it turns into a drag; it stays selected, to move or delete
+        const note = !link && !this.spaceDown && e.button === 0 ? voiceAt(this.store, wp, 4 / this.surface.cam.z) : null;
+        if (note && this.action && (this.action.type === 'move' || this.app.voice?.isOpen(note.id))) { this.action.voice = note.id; this.action.voiceSp = sp; }
         break;
       }
     }
@@ -713,6 +722,11 @@ export class Interaction {
     if (this.action && (tool === 'laser' || tool === 'mousePointer' || (this.app.viewMode && tool === 'pan')) && !this.spaceDown && e.button === 0) {
       this.action.cover = this.app.viewMode ? null : curtainAt(this.store, wp, 8 / this.surface.cam.z);
       this.action.downSp = sp;
+      // a voice note is heard the same way: the laser, a finger moving the board, View mode
+      if (!this.action.cover) {
+        const note = voiceAt(this.store, wp, 8 / this.surface.cam.z);
+        if (note) { this.action.voice = note.id; this.action.voiceSp = sp; }
+      }
       // while presenting, a tap on a link to another board follows it
       if (!this.action.cover && (this.app.presenting || this.app.viewMode)) {
         const link = this.linkAt(wp);
@@ -1220,6 +1234,12 @@ export class Interaction {
       follow = a.link.ref;
     }
 
+    if (a.voice && a.voiceSp && Math.hypot(sp.x - a.voiceSp.x, sp.y - a.voiceSp.y) < TAP_SLOP) {
+      // a tap, not a drag: whatever the pointer nudged goes back where it was, and the note plays
+      if (a.type === 'move' && a.snap) this.store.restoreSnapshot(a.snap);
+      this.app.voice?.play(a.voice, this.surface.cam.toWorld(a.voiceSp.x, a.voiceSp.y));
+    }
+
     if (a.cover && a.downSp && Math.hypot(sp.x - a.downSp.x, sp.y - a.downSp.y) < TAP_SLOP) {
       // A tap, not a drag: whatever the pointer nudged on its way down goes
       // back where it was, and the only change is the cover coming off.
@@ -1325,6 +1345,8 @@ export class Interaction {
   handleAt(sp) {
     const sel = this.surface.selection;
     if (!sel.size || this.surface.selectionIsLocked()) return null;
+    // a voice note opened up into its player shows no handles, so none can be grabbed
+    if (sel.size === 1 && this.surface.selectionBoxFor && this.surface.selectionBoxFor([...sel][0])) return null;
     const arrow = this.selectedArrow();
     if (arrow) {
       // an arrow has its two ends and (unless it is elbowed) its middle, not a box
@@ -2074,6 +2096,14 @@ export class Interaction {
       this.discardTapMark();
       this.app.revealCurtain(cover.id);
       this.surface.invalidate();
+      return true;
+    }
+    // A tap on a voice note plays it, pen in hand - like lifting a cover.
+    const note = voiceAt(this.store, p0, 8 / z);
+    if (note) {
+      this.discardTapMark();
+      this.surface.invalidate();
+      this.app.voice?.play(note.id, p0);
       return true;
     }
     // While presenting, a tap on a link to another board follows it, pen in hand.

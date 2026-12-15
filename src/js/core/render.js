@@ -1380,6 +1380,7 @@ export function drawObject(ctx, o, onload, editing = null) {
     case 'curtain': drawCurtain(ctx, o); break;
     case 'connector': drawConnector(ctx, o, (c) => inkPaint(c)); break;
     case 'boardlink': drawBoardLink(ctx, o, onload); break;
+    case 'voice': drawVoice(ctx, o); break;
   }
   ctx.restore();
 }
@@ -1710,5 +1711,122 @@ export function drawMemberOutline(ctx, cam, o) {
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 3]);
   ctx.strokeRect(p.x, p.y, b.w * cam.z, b.h * cam.z);
+  ctx.restore();
+}
+
+
+/* ---- a voice note: a short recording pinned to the board (ui/voice.js) ---- */
+
+export const VOICE_COLOR = '#7b5cd6';
+const SPEAKER = typeof Path2D === 'function' ? new Path2D('M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11') : null;
+
+/** "0:42", "12:05" */
+export function voiceTime(s) {
+  const v = Math.max(0, Math.round(Number(s) || 0));
+  return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0');
+}
+
+/** The time shown on a pill: its length, or while it plays "0:12 / 0:40". `widest`: the longest it will get. */
+function voiceLabel(o, widest = false) {
+  const live = o._live;
+  if (!live) return voiceTime(o.dur);
+  if (live.short) return widest ? voiceTime(o.dur) : voiceTime(live.now);
+  return (widest ? voiceTime(o.dur) : voiceTime(live.now)) + ' / ' + voiceTime(o.dur);
+}
+
+/** Bar heights for the little wave: the ones saved with the note, or a steady made-up pattern for its id. */
+export function voiceWave(o, n) {
+  const w = Array.isArray(o.wave) && o.wave.length ? o.wave : null;
+  const out = [];
+  let seed = 0;
+  for (const ch of String(o.id || 'v')) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  for (let i = 0; i < n; i++) {
+    if (w) out.push(Math.max(0.12, Math.min(1, Number(w[Math.floor(i * w.length / n)]) || 0)));
+    else { seed = (seed * 1103515245 + 12345) >>> 0; out.push(0.25 + (seed % 1000) / 1000 * 0.75); }
+  }
+  return out;
+}
+
+/**
+ * Where the wave sits inside a pill, left to right in board units (for a tap that jumps to a moment).
+ * The same sums as drawVoice, with the length's width estimated rather than measured.
+ */
+export function voiceWaveSpan(o) {
+  const x = Math.min(o.x, o.x + o.w), w = Math.abs(o.w), h = Math.abs(o.h);
+  const label = voiceLabel(o, true);
+  return { left: x + h * 1.06, right: x + w - h * 0.54 - label.length * h * 0.34 * 0.58 };
+}
+
+/**
+ * A pill: a coloured disc with a speaker, a little wave and the length. Everything in proportion to
+ * its height, so it reads the same at any zoom it was made at and at any size it is stretched to.
+ *
+ * While it plays, the same pill is the player (`o._live`, never saved): a pause sign in the disc,
+ * the bars already heard in full colour and the rest grey, and the time so far.
+ */
+export function drawVoice(ctx, o) {
+  const live = o._live || null;
+  const x = Math.min(o.x, o.x + o.w), y = Math.min(o.y, o.y + o.h);
+  const w = Math.abs(o.w), h = Math.abs(o.h);
+  if (!w || !h) return;
+  const c = o.color || VOICE_COLOR;
+  const r = Math.min(h / 2, w / 2);
+  ctx.save();
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = Math.max(h * 0.045, 0.5);
+  ctx.strokeStyle = c;
+  ctx.stroke();
+  // the disc and its speaker
+  const d = h * 0.72, cx = x + h * 0.14 + d / 2, cy = y + h / 2;
+  ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill();
+  if (live && live.playing) {
+    // pause: two short upright bars
+    const bw = d * 0.11, bh = d * 0.4;
+    ctx.fillStyle = '#ffffff';
+    for (const dx of [-bw * 1.1, bw * 1.1]) {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx + dx - bw / 2, cy - bh / 2, bw, bh, bw / 2); else ctx.rect(cx + dx - bw / 2, cy - bh / 2, bw, bh);
+      ctx.fill();
+    }
+  } else if (SPEAKER) {
+    const k = d * 0.6 / 24;
+    ctx.save();
+    ctx.translate(cx - 12 * k, cy - 12 * k); ctx.scale(k, k);
+    ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = 1.9; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.stroke(SPEAKER);
+    ctx.restore();
+  }
+  // the length, at the right
+  const fs = h * 0.34;
+  ctx.font = `600 ${fs}px ${FONT}`;
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+  ctx.fillStyle = '#3b3a39';
+  // the layout follows the full length, so the wave does not shift as the seconds tick
+  const tw = ctx.measureText(voiceLabel(o, true)).width;
+  const tx = x + w - h * 0.32;
+  ctx.fillText(voiceLabel(o), tx, cy);
+  // the wave, between the two
+  const left = cx + d / 2 + h * 0.2, right = tx - tw - h * 0.22;
+  const room = right - left;
+  if (room > h * 0.3) {
+    const bw = Math.max(h * 0.075, 0.5), gap = bw * 0.75;
+    const n = Math.max(3, Math.floor((room + gap) / (bw + gap)));
+    const bars = voiceWave(o, n);
+    const heard = live ? Math.round(Math.max(0, Math.min(1, live.frac || 0)) * n) : -1;
+    const base = ctx.globalAlpha;
+    for (let i = 0; i < n; i++) {
+      if (heard < 0) { ctx.fillStyle = c; ctx.globalAlpha = base * 0.7; }
+      else if (i < heard) { ctx.fillStyle = c; ctx.globalAlpha = base; }
+      else { ctx.fillStyle = '#c8c6c4'; ctx.globalAlpha = base; }
+      const bh = Math.max(bw, h * 0.55 * bars[i]);
+      const bx = left + i * (bw + gap);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, cy - bh / 2, bw, bh, bw / 2); else ctx.rect(bx, cy - bh / 2, bw, bh);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }

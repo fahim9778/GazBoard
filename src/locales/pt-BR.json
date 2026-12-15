@@ -1429,5 +1429,21 @@
  "Try it": "Experimente",
  "Next tip": "Próxima dica",
  "Tips in the top bar": "Dicas na barra superior",
- "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "Uma pequena lâmpada ao lado de Configurações. Cada toque mostra uma dica curta sobre algo que o GazBoard faz, com um botão para experimentar. Nunca abre sozinha."
+ "A small light bulb beside Settings. Each press shows one short tip about something GazBoard can do, with a button to try it. It never opens by itself.": "Uma pequena lâmpada ao lado de Configurações. Cada toque mostra uma dica curta sobre algo que o GazBoard faz, com um botão para experimentar. Nunca abre sozinha.",
+ "Voice note": "Nota de voz",
+ "Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.": "Deixe uma gravação curta ao lado de uma etapa. Quem abrir o quadro toca nela e ouve sua explicação.",
+ "Microphone": "Microfone",
+ "Default microphone": "Microfone padrão",
+ "The one chosen before (not connected)": "O escolhido antes (não conectado)",
+ "Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.": "Usado nas notas de voz e para gravar uma aula. Padrão segue o que este dispositivo considera seu microfone. Se os nomes não aparecerem, grave uma vez e permita o microfone; eles aparecem depois disso.",
+ "This device cannot record sound": "Este dispositivo não consegue gravar som",
+ "A lesson is being recorded. Stop it first, then add a voice note.": "Uma aula está sendo gravada. Pare-a primeiro e depois adicione uma nota de voz.",
+ "GazBoard could not use a microphone ({why}).": "O GazBoard não conseguiu usar um microfone ({why}).",
+ "Recording a voice note": "Gravando uma nota de voz",
+ "Too short to keep. Press Done after you have spoken.": "Curta demais para manter. Toque em Concluído depois de falar.",
+ "Could not keep the recording": "Não foi possível manter a gravação",
+ "This note could not be played on this device": "Não foi possível reproduzir esta nota neste dispositivo",
+ "Microphone {n}": "Microfone {n}",
+ "Sound": "Som",
+ "A <b>tap</b> plays the note and another pauses it, with any tool. While it plays, a tap on its bars jumps there. Drag it next to the step it explains.": "Um <b>toque</b> reproduz a nota e outro a pausa, com qualquer ferramenta. Enquanto toca, um toque nas barras pula para aquele ponto. Arraste-a para perto da etapa que ela explica."
 }

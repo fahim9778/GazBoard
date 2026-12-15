@@ -18,6 +18,7 @@ import { icon } from './icons.js';
 import { scoreBoard } from './boardpicker.js';
 import { phoneAvailable } from './phonecard.js';
 import { lessonAvailable } from '../lesson.js';
+import { voiceAvailable } from './voice.js';
 
 /* ---------------- what can be found ---------------- */
 
@@ -48,6 +49,7 @@ export function findActions(app) {
     { id: 'insert.math', label: t('Maths'), words: 'maths math latex equation formula katex', icon: 'maths', run: cmd('insert.math') },
     { id: 'insert.graph', label: t('Formula graph'), words: 'graph plot function curve axis', icon: 'graph', run: cmd('insert.graph') },
     { id: 'insert.curtain', label: t('Answer cover'), words: 'answer cover hide reveal curtain quiz', icon: 'curtain', run: cmd('insert.curtain') },
+    { id: 'insert.voice', label: t('Voice note'), words: 'voice note audio record speak microphone mic sound explain', icon: 'mic', run: cmd('insert.voice'), show: () => voiceAvailable() },
     { id: 'insert.boardlink', label: t('Link to a board…'), words: 'link board mention @', icon: 'link', key: '@', run: cmd('insert.boardlink') },
     { id: 'panel.templates', label: t('Templates…'), words: 'template paper lined staff music graph paper', icon: 'template', run: () => app.panels.templates() },
     { id: 'panel.canvas', label: t('Canvas…'), words: 'canvas background colour color grid dots lines paper', icon: 'palette', run: () => app.panels.background() },
@@ -225,6 +227,7 @@ export function tipList(app) {
     { id: 'timer', title: t('Class timer'), text: t('A timer on the board that turns red in the last 30 seconds. Move it and resize it anywhere.'), icon: 'timer', run: cmd('timer.open') },
     { id: 'maths', title: t('Maths'), text: t('Type LaTeX and get properly typeset maths, right on the board.'), icon: 'maths', run: cmd('insert.math') },
     { id: 'graph', title: t('Formula graph'), text: t('Draw y = f(x) and other curves from their formulas, with sliders for a, b and c.'), icon: 'graph', run: cmd('insert.graph') },
+    { id: 'voice', title: t('Voice note'), text: t('Pin a short recording next to a step. Whoever opens the board taps it and hears you explain.'), icon: 'mic', run: cmd('insert.voice'), show: () => voiceAvailable() },
     { id: 'links', title: t('Link to a board'), text: t('Type @ on the board to link to another board. Tap the link to jump there.'), icon: 'link', run: cmd('insert.boardlink') },
     { id: 'ruler', title: t('Ruler and protractor'), text: t('Draw straight lines and measure angles with a ruler, set squares and a protractor.'), icon: 'ruler', run: () => { if (!app.ruler?.visible) app.command('ruler'); } },
     { id: 'phone', title: t('Picture from phone'), text: t('Scan a code with your phone, and the photo you take lands on the board.'), icon: 'phone', run: cmd('insert.phone'), show: () => phoneAvailable() },
