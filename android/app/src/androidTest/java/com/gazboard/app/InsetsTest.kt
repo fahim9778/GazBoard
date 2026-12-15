@@ -48,7 +48,8 @@ class InsetsTest {
       }
     } catch (e: Throwable) { activity = "unreachable: $e" }
     val windows = try {
-      shell("dumpsys window windows").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it || "mFocusedWindow" in it }
+      // plain "dumpsys window": on newer Android the focus lines are no longer in the "windows" section
+      shell("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it || "mFocusedWindow" in it || "mTopFocusedDisplay" in it }
         .joinToString(" | ") { it.trim() }
     } catch (e: Throwable) { "dumpsys failed: $e" }
     val log = try {
