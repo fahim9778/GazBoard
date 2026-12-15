@@ -10584,6 +10584,15 @@ async function run(win, app) {
       a.boardBin = true; await a.panels.boards({ stay: true }); await wait(300);
       document.querySelector('#boardList [data-empty-bin]')?.click(); await wait(500);
       r.emptied = !(await raw()).includes(young) && Bin.binCount(a.settings) === 0;
+      // an empty Bin is still there to be found, in the gallery and in the list view
+      a.boardBin = false; await a.panels.boards({ stay: true }); await wait(300);
+      const emptySide = document.querySelector('#boardList [data-side-bin]');
+      r.emptyShown = { gallery: emptySide ? emptySide.textContent : null };
+      if (a.panels.open) a.panels.close();
+      a.settings.boardsPage = false; await a.panels.boards(); await wait(300);
+      const emptyRow = document.querySelector('[data-side-bin]');
+      r.emptyShown.list = emptyRow ? emptyRow.textContent : null;
+      a.settings.boardsPage = true;
       // never reopened at start-up: a board in the Bin is not what GazBoard opens on
       r.startupGuard = /Bin\\.isBinned\\(this\\.settings, res\\.board\\.id\\)/.test(a.restoreLastBoard.toString());
       if (a.panels.open) a.panels.close();
@@ -10603,6 +10612,8 @@ async function run(win, app) {
     check('Delete for good removes the board from disk; boards past 30 days go at start-up, younger ones stay; Empty the Bin clears the rest',
       bin.forever.gone && bin.forever.binForgot && bin.purge.purged === 1 && bin.purge.oldGone && bin.purge.youngKept && bin.purge.daysLeft === 28 && bin.emptied,
       JSON.stringify({ forever: bin.forever, purge: bin.purge, emptied: bin.emptied }));
+    check('the Bin is always there in My boards, even when it is empty (gallery side list and list view)',
+      /Bin/.test(bin.emptyShown.gallery || '') && /Bin/.test(bin.emptyShown.list || ''), JSON.stringify(bin.emptyShown));
     check('a board in the Bin is never the board GazBoard opens on at start-up',
       bin.startupGuard === true, `guard in restoreLastBoard: ${bin.startupGuard}`);
     const m = await js(`const Bin = await import('app://board/js/core/bin.js'); const F = await import('app://board/js/core/folders.js');
@@ -10943,6 +10954,80 @@ async function run(win, app) {
       v.svg === true, `svg has the picture: ${v.svg}`);
     check('Find anything offers a voice note; Settings has the microphone chooser; the chosen microphone is the one used',
       v.find && v.settings.row && v.settings.first && v.settings.ownSection && /mic-two/.test(v.micAsked), JSON.stringify({ find: v.find, settings: v.settings, asked: v.micAsked }));
+  }
+
+  /* ---- the Bin takes exactly the board asked for, and nothing else ---- */
+  {
+    const bs = await js(`
+      const a = window.app, B = window.board.boards; const wait = (ms) => new Promise((res) => setTimeout(res, ms)); const out = {};
+      if (a.panels.open) a.panels.close();
+      const was = { autosave: a.settings.autosave };
+      const mk = async (id, name, n) => { const objs = []; for (let i = 0; i < n; i++) objs.push({ id: id + 'o' + i, type: 'shape', kind: 'rect', x: i * 50, y: 0, w: 40, h: 40, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 2 });
+        await B.save({ id, json: JSON.stringify({ id, name, objects: objs, order: objs.map((o) => o.id), pages: [], background: { color: '#ffffff' } }), setLast: false }); };
+      await mk('safeA', 'Alpha', 3); await mk('safeB', 'Beta', 4); await mk('safeC', 'Gamma', 5);
+      // every board on disk and how many things are on it: nothing may vanish or shrink but what is asked for
+      const snap = async () => { const o = {}; for (const x of (await B.list()) || []) { const d = await B.load(x.id); o[x.id] = (d && d.objects || []).length; } return o; };
+      const lost = (before, after) => Object.keys(before).filter((id) => !(id in after) || after[id] < before[id]);
+      const start = await snap();
+      await a.loadBoard(await B.load('safeB')); await wait(400);
+      a.settings.boardsPage = true; a.boardBin = false; a.boardFolder = null;
+      await a.panels.boards(); await wait(400);
+      // the bin button on Alpha's tile, while Beta is open
+      document.querySelector('#boardList [data-bin-board="safeA"]')?.click(); await wait(800);
+      const s1 = await snap();
+      out.binA = { lost: lost(start, s1), open: a.store.doc.id, openN: a.store.objects.length, binned: ['safeA', 'safeB', 'safeC'].filter((id) => a.settings.bin && a.settings.bin[id]) };
+      // Beta goes on being written on and saved: only Beta changes
+      a.store.add({ id: 'safeMark', type: 'shape', kind: 'rect', x: 500, y: 0, w: 40, h: 40, rotation: 0, stroke: '#f00', fill: 'none', lineWidth: 2 }, 'x');
+      await a.persist({ force: true });
+      const s2 = await snap();
+      out.edit = { lost: lost(s1, s2), beta: s2.safeB };
+      // the bin button on Beta's own tile: the open board goes, a blank one takes its place, nothing else moves
+      await a.panels.boards({ stay: true }); await wait(400);
+      document.querySelector('#boardList [data-bin-board="safeB"]')?.click(); await wait(1000);
+      const s3 = await snap();
+      out.binB = { lost: lost(s2, s3), open: a.store.doc.id, openIsNew: !['safeA', 'safeB', 'safeC'].includes(a.store.doc.id), binned: ['safeA', 'safeB', 'safeC'].filter((id) => a.settings.bin && a.settings.bin[id]) };
+      // writing on the blank board saves a NEW board, never over one in the Bin
+      a.store.add({ id: 'safeFresh', type: 'shape', kind: 'rect', x: 0, y: 0, w: 40, h: 40, rotation: 0, stroke: '#0f0', fill: 'none', lineWidth: 2 }, 'x');
+      await a.persist({ force: true });
+      const s4 = await snap();
+      out.fresh = { lost: lost(s3, s4), newSaved: (s4[a.store.doc.id] || 0) === 1, binnedIntact: s4.safeA === 3 && s4.safeB === 5 };
+      // nothing is 30 days old: the start-up clear-out deletes nothing
+      out.purged = await a.purgeBin(); const s5 = await snap(); out.purgeLost = lost(s4, s5);
+      // put things back
+      const freshId = a.store.doc.id;
+      if (a.panels.open) a.panels.close();
+      await a.restoreBoard('safeA', { quiet: true }); await a.restoreBoard('safeB', { quiet: true });
+      a.newBoard(true);
+      for (const id of ['safeA', 'safeB', 'safeC', freshId]) await a.deleteBoard(id);
+      a.settings.autosave = was.autosave;
+      return out;`);
+    check('the Bin button takes exactly that board: binning one while another is open leaves every other board (and the open one) as it was',
+      !bs.binA.lost.length && bs.binA.open === 'safeB' && bs.binA.openN === 4 && bs.binA.binned.join() === 'safeA' && !bs.edit.lost.length && bs.edit.beta === 5,
+      JSON.stringify({ binA: bs.binA, edit: bs.edit }));
+    check('binning the open board puts only it in the Bin; the blank board that replaces it saves as a new board; the start-up clear-out deletes nothing young',
+      !bs.binB.lost.length && bs.binB.openIsNew && bs.binB.binned.join() === 'safeA,safeB' && !bs.fresh.lost.length && bs.fresh.newSaved && bs.fresh.binnedIntact && bs.purged === 0 && !bs.purgeLost.length,
+      JSON.stringify({ binB: bs.binB, fresh: bs.fresh, purged: bs.purged, purgeLost: bs.purgeLost }));
+  }
+
+  /* ---- My boards shows the board you are on as it is now, not as the last save drew it ---- */
+  {
+    const th = await js(`
+      const a = window.app; const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      if (a.panels.open) a.panels.close();
+      a.newBoard(true); a.settings.boardsPage = true; a.boardBin = false; a.boardFolder = null;
+      a.store.add({ id: 'th1', type: 'shape', kind: 'rect', x: 0, y: 0, w: 200, h: 120, rotation: 0, stroke: '#d13438', fill: 'none', lineWidth: 4 }, 'x');
+      await a.persist({ force: true });
+      const before = a.boardPictureFor();           // what the saves have drawn
+      a.store.add({ id: 'th2', type: 'shape', kind: 'ellipse', x: 260, y: 0, w: 160, h: 160, rotation: 0, stroke: '#0078d4', fill: '#0078d4', lineWidth: 4 }, 'x');
+      const stillCached = a.boardPictureFor() === before;   // within 15 s an ordinary save keeps the old picture
+      await a.panels.boards(); await wait(400);
+      const img = document.querySelector('#boardList [data-board="' + a.store.doc.id + '"] img');
+      const shown = img ? img.getAttribute('src') : null;
+      const r = { stillCached, tile: !!img, fresh: !!shown && shown !== before, matchesNow: shown === a.boardPictureFor(true) };
+      a.panels.close(); a.newBoard(true);
+      return r;`);
+    check('My boards shows the board you are on as it is now, even right after a change (not the picture of the last save)',
+      th.tile && th.fresh && th.matchesNow, JSON.stringify(th));
   }
 
   /* ---- panning for machines with no pen ---- *

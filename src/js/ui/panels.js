@@ -1957,7 +1957,9 @@ export function createPanels(app) {
       id: app.store.doc.id, name: app.store.doc.name, objects: app.store.count, modified: app.store.doc.modified
     });
     // The board in front is shown as it is right now, not as it was at its last save.
-    for (const b of all) if (b.id === app.store.doc.id) b.thumb = app.boardPictureFor?.() || b.thumb || null;
+    // the board you are on, as it is this moment: the saved picture may be up to 15 s behind (autosave keeps
+    // its redraws rare while you write), so it is drawn afresh here - only if the board changed since
+    for (const b of all) if (b.id === app.store.doc.id) b.thumb = app.boardPictureFor?.(true) || b.thumb || null;
     const host = document.getElementById('boardList');
     if (!host) return;
     // only in the usual folder, once that is known: while another is in use, boards filed from there are not "gone"
@@ -2001,9 +2003,9 @@ export function createPanels(app) {
       }
     };
     tree(null, 1);
-    // the Bin, at the foot of the folders - only while something is in it (or it is open)
+    // the Bin, always at the foot of the folders, so it can be found before it is needed
     const binned = Bin.binList(app.settings).filter((e) => raw.some((b) => b.id === e.id)).length;
-    if (binned || app.boardBin) {
+    {
       const bb = h('button', { class: 'side-item side-bin' + (app.boardBin ? ' here' : ''), 'data-side-bin': '1', style: 'padding-inline-start:12px;margin-top:8px' },
         h('span', { class: 'side-icon', html: icon('trash', 18) }),
         h('span', { class: 'side-name' }, t('Bin')),
@@ -2715,7 +2717,7 @@ export function createPanels(app) {
     /* -- the Bin, at the foot of the top level, while something is in it -- */
     {
       const n = Bin.binList(app.settings).filter((e) => raw.some((b) => b.id === e.id)).length;
-      if (n && !here) {
+      if (!here) {
         const r = h('button', { class: 'board-row bin-row-link', 'data-side-bin': '1', style: 'margin-top:12px;width:100%' },
           h('span', { html: icon('trash', 20), style: 'color:var(--text-2);display:flex' }),
           h('span', { class: 'meta' }, h('b', {}, t('Bin')), h('small', {}, n === 1 ? t('1 board') : t('{n} boards', { n }))));
