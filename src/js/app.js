@@ -352,6 +352,8 @@ class App {
     // after the board is up, never before: the first thing anyone sees should
     // be their work, not a question
     setTimeout(() => this.startUpdateFlow(), 2500);
+    // the one-time word about safety copies comes well after that, when nothing else is being asked
+    setTimeout(() => this.offerSafetyCopies(), 12000);
     this.setTool('pen');
     this.syncUI();
   }
@@ -1166,6 +1168,69 @@ class App {
    * board is saved first, so what comes back is what was on screen, and a blank board takes its place.
    * (deleteBoard is the other kind: gone for good, straight away.)
    */
+  /**
+   * A board in My boards whose file would not open. Says why instead of doing
+   * nothing, and offers the safety copy this computer kept, when there is one.
+   * Opening that copy puts it back under the board's own name: the next save
+   * writes it over the damaged file. True when a board was opened.
+   */
+  async boardWontOpen(id, name) {
+    let why = null;
+    try { why = await window.board.boards.check?.(id); } catch { why = null; }
+    const state = why?.state || 'damaged';
+    const reason = state === 'damaged' ? t('Its file is damaged or incomplete.')
+      : t('Its file could not be read. If it is in a Google Drive or OneDrive folder, it may still be downloading.');
+    if (why?.safety) {
+      const date = new Date(why.safety).toLocaleString(currentLanguage());
+      const ok = await this.confirm(t('“{name}” could not be opened', { name }),
+        reason + ' ' + t('A safety copy from {date} is kept on this computer. Open it? Anything added after that time is not in it.', { date }),
+        t('Open the safety copy'));
+      if (!ok) return false;
+      let data = null;
+      try { data = await window.board.boards.loadSafety(id); } catch { data = null; }
+      if (data) { await this.loadBoard(data); this.toast(t('Opened the safety copy of “{name}”', { name: this.store.doc.name })); return true; }
+    }
+    this.toast(t('“{name}” could not be opened.', { name }) + ' ' + reason
+      + (state === 'damaged' ? ' ' + t('Google Drive and OneDrive keep older versions of a file: right-click it there and look for Manage versions.') : ''), 'help', 12000);
+    return false;
+  }
+
+  /**
+   * Once, after the update that brought them: say what safety copies are, where they will be kept and
+   * how much room they take, and let the person keep them there, put them elsewhere, or say no. A
+   * question only when nothing else is on screen and the pen is not down; asked again at a later
+   * start if it is simply closed. Saying yes makes a spare of every board in the background, one at a
+   * time (main.js, backfillSafetyCopies).
+   */
+  async offerSafetyCopies({ force = false } = {}) {
+    if (!window.board?.safety) return null;
+    if (!force) {
+      if (this.settings.safetyAsked) return null;
+      const info = await this.appInfo().catch(() => null);
+      if (!info || info.smoke) return null;
+    }
+    const busy = () => document.getElementById('overlay')?.classList.contains('show') || this.panels?.open || this.gestureInFlight?.();
+    if (!force && busy()) { setTimeout(() => this.offerSafetyCopies(), 20000); return null; }
+    let i;
+    try { i = await window.board.safety.get(); } catch { return null; }
+    if (!force && !i.boards) { this.settings.safetyAsked = true; this.saveSettings(); return null; }   // nothing to keep a spare of yet
+    const mb = Math.max(0.1, i.boardsBytes / 1048576).toFixed(1);
+    const answer = await this.choose(t('Keep safety copies of your boards?'),
+      t('GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}', { size: mb, dir: i.dir }),
+      [{ id: 'keep', label: t('Yes, keep them there'), primary: true }, { id: 'elsewhere', label: t('Yes, in another folder…') }, { id: 'off', label: t('No, thanks') }]);
+    if (!answer) return null;
+    this.settings.safetyAsked = true; this.saveSettings();
+    if (answer === 'off') { await window.board.safety.setOff(true); return 'off'; }
+    await window.board.safety.setOff(false);
+    if (answer === 'elsewhere') {
+      const r = await window.board.safety.choose();
+      if (r && !r.ok && !r.canceled) this.toast(t('Could not move the safety copies') + ': ' + (r.error || ''), 'help', 8000);
+    }
+    await window.board.safety.backfill();
+    this.toast(t('Safety copies are on. You can change this in Settings → Storage.'), 'check', 5000);
+    return answer;
+  }
+
   async binBoard(id, { quiet = false } = {}) {
     if (!id) return false;
     const wasOpen = id === this.store.doc.id;

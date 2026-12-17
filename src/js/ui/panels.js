@@ -1279,6 +1279,57 @@ export function createPanels(app) {
         }, storageMessage));
       };
       drawStorage().catch(() => {});
+      // the safety copies of the boards: kept on this computer, in a folder of the person's choosing
+      const safetyBox = window.board?.safety ? h('div', { 'data-safety': '' }) : null;
+      let safetyMessage = '', safetyMessageIsError = false;
+      const drawSafety = async () => {
+        if (!safetyBox) return;
+        const i = await window.board.safety.get();
+        if (!safetyBox.isConnected && safetyBox.parentNode) return;
+        const mb = i.bytes / 1048576;
+        safetyBox.replaceChildren(...[
+          h('div', { style: 'font-weight:600;margin:14px 0 4px' }, t('Safety copies')),
+          h('p', { style: 'font-size:12px;color:var(--text-2);line-height:1.6;margin:0 0 6px' },
+            t('One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.')),
+          h('label', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px' },
+            (() => {
+              const box = h('input', { type: 'checkbox', 'data-safety-on': '' });
+              box.checked = !i.off;
+              box.addEventListener('change', async () => {
+                await window.board.safety.setOff(!box.checked);
+                if (box.checked) await window.board.safety.backfill();
+                app.settings.safetyAsked = true; app.saveSettings();
+                safetyMessage = ''; await drawSafety();
+              });
+              return box;
+            })(),
+            t('Keep safety copies')),
+          !i.off && i.missing ? h('div', { style: 'padding:8px 10px;margin-bottom:8px;border:1px solid rgba(255,185,0,.4);border-radius:6px;background:rgba(255,185,0,.12);font-size:12px;line-height:1.5' },
+            t('The chosen safety-copies folder is not available, so they are kept in the usual place for now.')) : null,
+          i.off ? null : h('code', { style: 'font-size:11px;display:block;word-break:break-all;margin-bottom:4px' }, i.dir),
+          i.off ? null : h('div', { style: 'font-size:12px;color:var(--text-2);margin-bottom:8px', 'data-safety-size': '' },
+            t('{n} boards, {size} MB', { n: i.count, size: mb < 0.1 && i.count ? '0.1' : mb.toFixed(1) })),
+          i.off ? null : h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+            h('button', { class: 'btn', onclick: async () => {
+              const r = await window.board.safety.choose();
+              if (r?.canceled) return;
+              safetyMessageIsError = !r?.ok;
+              safetyMessage = r?.ok ? t('Safety copies moved') : t('Could not move the safety copies') + ': ' + (r?.error || '');
+              await drawSafety();
+            } }, t('Change folder…')),
+            i.custom ? h('button', { class: 'btn', onclick: async () => {
+              const r = await window.board.safety.reset();
+              safetyMessageIsError = !r?.ok;
+              safetyMessage = r?.ok ? t('Safety copies moved back to the usual place') : t('Could not move the safety copies') + ': ' + (r?.error || '');
+              await drawSafety();
+            } }, t('Reset to default')) : null,
+            h('button', { class: 'btn', onclick: () => window.board.safety.open() }, t('Open folder')))
+        ].filter(Boolean));
+        if (safetyMessage) safetyBox.append(h('div', {
+          role: 'status', style: `font-size:12px;margin-top:8px;color:${safetyMessageIsError ? 'var(--danger,#c50f1f)' : 'var(--text-2)'}`
+        }, safetyMessage));
+      };
+      drawSafety().catch(() => {});
       // Android: the safe copy of the boards in a folder of the person's own (see safeCopy below)
       const backup = !storage && window.board?.backup ? safeCopy({ full: true }) : null;
       window.board.info().then((i) => {
@@ -1377,7 +1428,7 @@ export function createPanels(app) {
           h('h5', {}, t('Sound')),
           row(t('Microphone'), micPicker(),
             t('Used for voice notes and for recording a lesson. Default follows whatever this device treats as its microphone. If the names are missing, record once and allow the microphone; they appear after that.'))) : null,
-        storage ? h('div', { class: 'section' }, h('h5', {}, t('Storage')), storage) : null,
+        storage ? h('div', { class: 'section' }, h('h5', {}, t('Storage')), storage, safetyBox) : null,
         backup ? h('div', { class: 'section' }, h('h5', {}, t('Storage')), backup) : null,
         h('div', { class: 'section' },
           h('h5', {}, t('Backup')),
@@ -2257,6 +2308,7 @@ export function createPanels(app) {
         const data = await window.board.boards.load(b.id);
         if (data) { if (scope === 'search') searchWords = ''; await app.loadBoard(data); close(); }
         else if (b.id === app.store.doc.id) close();      // the board in front, not saved yet
+        else if (await app.boardWontOpen(b.id, name)) close();
       });
       pickUp(tile, { kind: 'board', id: b.id, name });
       const wrap = h('div', { class: 'tile-wrap board-wrap' + (input.checked ? ' ticked' : '') },
@@ -2703,6 +2755,7 @@ export function createPanels(app) {
         if (b.id === app.store.doc.id) { if (scope === 'search') searchWords = ''; close(); return; }
         const data = await window.board.boards.load(b.id);
         if (data) { if (scope === 'search') searchWords = ''; await app.loadBoard(data); close(); }
+        else if (await app.boardWontOpen(b.id, name)) close();
       });
       pickUp(row, { kind: 'board', id: b.id, name });
       const wrap = h('div', { class: 'list-board' + (input.checked ? ' ticked' : ''), style: 'display:flex;align-items:center;gap:8px' },

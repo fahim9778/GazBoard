@@ -10521,6 +10521,140 @@ async function run(win, app) {
   check('deleting a different board leaves the open one alone',
     boardsLife.otherReportedNotOpen === true && boardsLife.currentUntouched === true, JSON.stringify(boardsLife));
 
+  /* ---- a board whose file was damaged (a cloud drive's cache cleared under it) ---- *
+   * It used to do nothing at all when clicked in My boards. Now it says why, and
+   * when this computer kept a safety copy from before, offers to open that.
+   */
+  {
+    const prep = await js(`
+      const a = window.app;
+      if (a.panels.open) a.panels.close();
+      const id = 'dmgboard' + Date.now().toString(36);
+      const rect = (oid, x) => ({ id: oid, type: 'shape', kind: 'rect', x, y: 0, w: 40, h: 40, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 2 });
+      const save = (objs) => window.board.boards.save({ id, json: JSON.stringify({ id, name: 'Damaged lecture', schema: 2, objects: objs, pages: [], background: { color: '#ffffff' } }), setLast: false });
+      // the first save has no file to copy; the second copies the whole file the first one wrote
+      await save([rect('dmg1', 0)]);
+      await save([rect('dmg1', 0), rect('dmg2', 60)]);
+      await window.board.boards.list();
+      return { id, dir: (await window.board.info()).boardsDir };`);
+    const dmgFile = path.join(prep.dir, prep.id + '.json');
+    const safetyFile = path.join(app.getPath('userData'), 'safety-copies', prep.id + '.json');
+    const safetyWas = await fs.readFile(safetyFile, 'utf8').catch((e) => 'none: ' + e.code);
+    check('a board saved twice in one run leaves a whole safety copy on this computer (the first save had no file to copy yet)',
+      /"dmg1"/.test(safetyWas) && !/"dmg2"/.test(safetyWas) && safetyWas.trim().endsWith('}'), safetyFile + ' -> ' + safetyWas.slice(0, 200));
+    // what a cleared Google Drive cache can leave behind: the first part of the file, then zeros
+    const whole = await fs.readFile(dmgFile);
+    const broken = Buffer.from(whole); broken.fill(0, Math.floor(broken.length / 2));
+    await fs.writeFile(dmgFile, broken);
+    const res = await js(`
+      const a = window.app, r = {};
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const toasts = []; const realToast = a.toast; a.toast = (m) => { toasts.push(String(m)); };
+      const asked = []; const realConfirm = a.confirm; let answer = false;
+      a.confirm = async (title, text) => { asked.push(title + ' | ' + text); return answer; };
+      r.load = await window.board.boards.load('${prep.id}');
+      r.check = await window.board.boards.check('${prep.id}');
+      a.boardBin = false; a.boardFolder = null; a.settings.boardsPage = true;
+      await a.panels.boards(); await wait(300);
+      const tile = () => document.querySelector('#boardList [data-board="${prep.id}"]');
+      r.listed = !!tile();
+      tile()?.click(); await wait(400);
+      r.askedFirst = asked.slice(); r.stillOpen = a.store.doc.id !== '${prep.id}';
+      // said no to the safety copy: still told why, still nothing opened
+      r.toldAfterNo = toasts.slice();
+      // yes: the safety copy opens under the board's own name, and the next save mends the file
+      answer = true; asked.length = 0;
+      if (!a.panels.open) { await a.panels.boards(); await wait(300); }
+      tile()?.click(); await wait(500);
+      r.opened = { id: a.store.doc.id, name: a.store.doc.name, has1: a.store.has('dmg1'), has2: a.store.has('dmg2') };
+      await a.persist({ force: true });
+      r.mended = !!(await window.board.boards.load('${prep.id}'));
+      // a missing board with no safety copy just says so
+      toasts.length = 0;
+      r.missingCheck = await window.board.boards.check('no-such-board-xyz');
+      await a.boardWontOpen('no-such-board-xyz', 'Ghost board');
+      r.missingToast = toasts.slice();
+      if (a.panels.open) a.panels.close();
+      a.toast = realToast; a.confirm = realConfirm;
+      return r;`);
+    check('a damaged board file does not load, and the check says why',
+      res.load === null && res.check && res.check.state === 'damaged' && typeof res.check.safety === 'number', JSON.stringify({ load: !!res.load, check: res.check }));
+    check('clicking it in My boards offers the safety copy instead of doing nothing',
+      res.listed && res.askedFirst.length === 1 && /Damaged lecture/.test(res.askedFirst[0]) && /safety copy/i.test(res.askedFirst[0]) && res.stillOpen,
+      JSON.stringify({ listed: res.listed, asked: res.askedFirst, stillOpen: res.stillOpen }));
+    check('saying yes opens the safety copy as the same board, and saving mends the damaged file',
+      res.opened.id === prep.id && res.opened.has1 && !res.opened.has2 && res.opened.name === 'Damaged lecture' && res.mended, JSON.stringify({ opened: res.opened, mended: res.mended }));
+    check('a board that is not there at all is reported as missing, with a message',
+      res.missingCheck.state === 'missing' && res.missingCheck.safety === null && res.missingToast.length === 1 && /Ghost board/.test(res.missingToast[0]),
+      JSON.stringify({ check: res.missingCheck, toasts: res.missingToast }));
+    const damagedCopy = await fs.readFile(safetyFile, 'utf8').catch(() => '');
+    check('the damaged file never replaced the good safety copy',
+      /"dmg1"/.test(damagedCopy) && damagedCopy.trim().endsWith('}') && !damagedCopy.includes('\u0000'), damagedCopy.slice(0, 120));
+    // the safety copies can live in a folder of the person's choosing (Settings → Storage), and come back
+    const elsewhere = path.join(app.getPath('temp'), 'gb-safety-' + Date.now());
+    const moved = await js(`
+      const r = {};
+      r.inBoards = await window.board.safety.apply((await window.board.info()).boardsDir);
+      r.away = await window.board.safety.apply(${JSON.stringify(elsewhere)});
+      r.info = await window.board.safety.get();
+      r.check = await window.board.boards.check('${prep.id}');
+      r.copy = await window.board.boards.loadSafety('${prep.id}');
+      return { inBoards: r.inBoards, away: r.away, info: r.info, check: r.check, copied: !!(r.copy && JSON.stringify(r.copy).includes('dmg1')) };`);
+    const awayFile = path.join(elsewhere, 'GazBoard safety copies', prep.id + '.json');
+    check('the safety copies cannot be put inside the boards folder',
+      moved.inBoards && moved.inBoards.ok === false && /outside the boards folder/.test(moved.inBoards.error || ''), JSON.stringify(moved.inBoards));
+    check('choosing another folder moves the safety copies there, into a folder of their own, and they still open',
+      moved.away.ok && moved.away.moved >= 1 && moved.info.custom && moved.info.dir === path.join(elsewhere, 'GazBoard safety copies')
+        && moved.info.count >= 1 && typeof moved.check.safety === 'number' && moved.copied
+        && await fs.access(awayFile).then(() => true, () => false) && !(await fs.access(safetyFile).then(() => true, () => false)),
+      JSON.stringify(moved) + ' | file there: ' + awayFile);
+    const back = await js(`const r = await window.board.safety.reset(); return { r, info: await window.board.safety.get() };`);
+    check('Reset to default moves them back to the usual place',
+      back.r.ok && !back.info.custom && back.info.dir === path.dirname(safetyFile)
+        && await fs.access(safetyFile).then(() => true, () => false) && !(await fs.access(awayFile).then(() => true, () => false)),
+      JSON.stringify(back));
+    // the Settings page shows where they are and how much room they take
+    const shown = await js(`
+      const a = window.app; const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      await a.panels.settings(); await wait(400);
+      const box = document.querySelector('[data-safety]');
+      const text = box ? box.textContent : null;
+      if (a.panels.open) a.panels.close();
+      return text;`);
+    check('Settings → Storage shows the safety copies folder, its size and a Change folder button',
+      typeof shown === 'string' && shown.includes(path.dirname(safetyFile)) && /boards, [\d.]+ MB/.test(shown) && /Change folder/.test(shown), String(shown));
+    // the one-time question after the update: "No" turns them off (and clears the spares), "Yes" makes a
+    // spare of every board in the background; opening a board keeps a spare of it a moment later
+    const offer = await js(`
+      const a = window.app, r = {};
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const realChoose = a.choose, realToast = a.toast; const asked = [];
+      a.toast = () => {};
+      a.choose = async (title, text, choices) => { asked.push({ title, text, ids: choices.map((c) => c.id) }); return r.say; };
+      r.say = 'off'; r.no = await a.offerSafetyCopies({ force: true });
+      r.afterNo = await window.board.safety.get();
+      await window.board.boards.save({ id: '${prep.id}', json: JSON.stringify({ id: '${prep.id}', name: 'Damaged lecture', schema: 2, objects: [{ id: 'dmg9', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 4, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 1 }], pages: [], background: { color: '#ffffff' } }), setLast: false });
+      r.checkWhileOff = await window.board.boards.check('${prep.id}');
+      r.say = 'keep'; r.yes = await a.offerSafetyCopies({ force: true });
+      for (let k = 0; k < 100 && await window.board.safety.busy(); k++) await wait(50);
+      r.afterYes = await window.board.safety.get();
+      r.asked = asked; r.remembered = a.settings.safetyAsked === true;
+      a.choose = realChoose; a.toast = realToast;
+      return r;`);
+    check('the one-time question names the folder and the room it needs, and offers keep / elsewhere / no',
+      offer.asked.length === 2 && /Keep safety copies/.test(offer.asked[0].title) && offer.asked[0].text.includes(path.dirname(safetyFile)) && /MB/.test(offer.asked[0].text)
+        && offer.asked[0].ids.join() === 'keep,elsewhere,off' && offer.remembered, JSON.stringify(offer.asked));
+    check('saying no turns safety copies off, clears the spares and makes no new ones',
+      offer.no === 'off' && offer.afterNo.off === true && offer.afterNo.count === 0 && offer.checkWhileOff.safety === null,
+      JSON.stringify({ no: offer.no, afterNo: offer.afterNo, checkWhileOff: offer.checkWhileOff }));
+    check('saying yes turns them on and makes a spare of every board in the background',
+      offer.yes === 'keep' && offer.afterYes.off === false && offer.afterYes.count >= offer.afterYes.boards - 1 && offer.afterYes.count >= 1,
+      JSON.stringify({ yes: offer.yes, afterYes: offer.afterYes }));
+    await js(`await window.board.boards.remove('${prep.id}'); return 1;`);
+    check('deleting the board for good removes its safety copy too',
+      !(await fs.access(safetyFile).then(() => true, () => false)), safetyFile);
+  }
+
   /* ---- the Bin: Delete in My boards keeps a board 30 days (core/bin.js) ---- */
   {
     const bin = await js(`

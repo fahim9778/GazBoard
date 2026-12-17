@@ -426,6 +426,199 @@ async function writeAtomicParts(file, parts) {
   }
 }
 
+/*
+ * Safety copies. A boards folder on Google Drive, OneDrive or Dropbox is only
+ * as good as the sync program under it: clear its cache at the wrong moment and
+ * a board can come back cut short or filled with zeros. So the first time a
+ * board is saved in each run of the app, the copy already on disk - if it is
+ * whole - is copied to this computer's own app-data folder, outside any synced
+ * folder. One copy per board, replaced at most once a run, so it costs one file
+ * copy per board per day of work, never a copy per save.
+ */
+/*
+ * Where they go can be chosen in Settings (a second drive when C: is short of
+ * room). The choice is kept in safety-location.json beside the settings; a
+ * chosen folder that has gone missing (a drive unplugged) falls back to the
+ * usual place rather than losing copies.
+ */
+const defaultSafetyDir = () => path.join(app.getPath('userData'), 'safety-copies');
+const safetyConfigFile = () => path.join(app.getPath('userData'), 'safety-location.json');
+let safetyCfg;   // what safety-location.json says: { dir?, off? }; undefined = not read yet
+function readSafetyCfg() {
+  if (safetyCfg === undefined) {
+    safetyCfg = {};
+    try {
+      const cfg = JSON.parse(fs.readFileSync(safetyConfigFile(), 'utf8'));
+      if (cfg && typeof cfg === 'object') {
+        if (typeof cfg.dir === 'string' && path.isAbsolute(cfg.dir)) safetyCfg.dir = path.resolve(cfg.dir);
+        if (cfg.off === true) safetyCfg.off = true;
+      }
+    } catch { /* never chosen: on, in the usual place */ }
+  }
+  return safetyCfg;
+}
+async function writeSafetyCfg(next) {
+  safetyCfg = { ...(next.dir ? { dir: next.dir } : {}), ...(next.off ? { off: true } : {}) };
+  if (!safetyCfg.dir && !safetyCfg.off) await fsp.rm(safetyConfigFile(), { force: true });
+  else await writeAtomic(safetyConfigFile(), JSON.stringify({ version: 1, ...safetyCfg }, null, 2));
+}
+const chosenSafetyDir = () => readSafetyCfg().dir || null;
+const safetyOff = () => readSafetyCfg().off === true;
+let safetyDirSeen = { dir: null, at: 0 };
+function safetyDir() {
+  const chosen = chosenSafetyDir();
+  if (!chosen) return defaultSafetyDir();
+  // looked at no more than twice a minute: a save never waits on a drive being asked if it is there
+  if (safetyDirSeen.dir === chosen && Date.now() - safetyDirSeen.at < 30000) return safetyDirSeen.ok ? chosen : defaultSafetyDir();
+  let ok = false;
+  try { ok = fs.statSync(chosen).isDirectory(); } catch { /* gone: the usual place for now */ }
+  safetyDirSeen = { dir: chosen, at: Date.now(), ok };
+  return ok ? chosen : defaultSafetyDir();
+}
+const SAFETY_FOLDER_NAME = 'GazBoard safety copies';
+/** A picked folder gets a folder of its own inside it, so picking E:\ does not scatter copies across E:\. */
+const safetyFolderFor = (picked) => (path.basename(path.resolve(picked)).toLowerCase() === SAFETY_FOLDER_NAME.toLowerCase()
+  ? path.resolve(picked) : path.join(path.resolve(picked), SAFETY_FOLDER_NAME));
+async function safetyInfo() {
+  const dir = safetyDir();
+  let count = 0, bytes = 0;
+  try {
+    for (const f of await fsp.readdir(dir)) {
+      if (!f.endsWith('.json')) continue;
+      try { bytes += (await fsp.stat(path.join(dir, f))).size; count++; } catch { /* gone meanwhile */ }
+    }
+  } catch { /* none kept yet */ }
+  let boardsBytes = 0, boards = 0;
+  try {
+    for (const f of await fsp.readdir(dataDir())) {
+      if (!f.endsWith('.json') || f === 'folders.json') continue;
+      try { boardsBytes += (await fsp.stat(path.join(dataDir(), f))).size; boards++; } catch { /* gone meanwhile */ }
+    }
+  } catch { /* no boards folder yet */ }
+  const chosen = chosenSafetyDir();
+  return { dir, custom: !!chosen, missing: !!chosen && path.resolve(dir) !== chosen, off: safetyOff(), count, bytes, boards, boardsBytes };
+}
+/**
+ * Keep the safety copies in another folder: they are moved there (copied, then the old ones
+ * removed), and only once every one has arrived is the new place remembered. Never inside the
+ * boards folder - spares in the same place as the boards would break together with them.
+ */
+async function moveSafetyCopies(target, reset = false) {
+  const to = reset ? defaultSafetyDir() : safetyFolderFor(target);
+  const within = (parent, child) => { const rel = path.relative(parent, child); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
+  if (!reset) {
+    if (typeof target !== 'string' || !path.isAbsolute(target)) return { ok: false, error: 'Choose a folder.' };
+    if (within(path.resolve(dataDir()), to) || within(to, path.resolve(dataDir())))
+      return { ok: false, error: 'Choose a folder outside the boards folder: the safety copies are there for when the boards folder breaks.' };
+    if (within(path.resolve(app.getAppPath()), to)) return { ok: false, error: 'Choose a folder outside the GazBoard application.' };
+  }
+  const from = safetyDir();
+  try {
+    await fsp.mkdir(to, { recursive: true });
+    const probe = path.join(to, '.gazboard-write-test');
+    await fsp.writeFile(probe, ''); await fsp.rm(probe, { force: true });
+  } catch (e) { return { ok: false, error: 'That folder cannot be written to (' + (e.code || e.message) + ').' }; }
+  let moved = 0;
+  if (path.resolve(from) !== path.resolve(to)) {
+    let files = [];
+    try { files = (await fsp.readdir(from)).filter((f) => f.endsWith('.json')); } catch { /* nothing kept yet */ }
+    try {
+      for (const f of files) { await fsp.copyFile(path.join(from, f), path.join(to, f)); moved++; }
+    } catch (e) { return { ok: false, error: 'Could not copy the safety copies there (' + (e.code || e.message) + '). Nothing was changed.' }; }
+    for (const f of files) await fsp.rm(path.join(from, f), { force: true }).catch(() => {});
+  }
+  try { await writeSafetyCfg({ ...readSafetyCfg(), dir: reset ? null : to }); } catch (e) { return { ok: false, error: e.message }; }
+  safetyDirSeen = { dir: null, at: 0 };
+  return { ok: true, dir: to, moved };
+}
+/*
+ * Turning safety copies off stops new ones and removes the ones kept (they are spares, nothing
+ * else); turning them on again starts them afresh.
+ */
+async function setSafetyOff(off) {
+  await writeSafetyCfg({ ...readSafetyCfg(), off: !!off });
+  if (off) {
+    const dir = safetyDir();
+    try { for (const f of await fsp.readdir(dir)) if (f.endsWith('.json')) await fsp.rm(path.join(dir, f), { force: true }).catch(() => {}); } catch { /* none kept */ }
+    safetyTaken.clear();
+  }
+  return { ok: true, off: !!off };
+}
+/*
+ * A spare of every board at once, for someone who has just said yes: one board at a time, with a
+ * pause between them, the copying done by the system (never read into the app), so drawing and
+ * saving carry on exactly as before while it runs. A board whose spare is already as new as it is
+ * skipped, and a board that does not look whole is never copied.
+ */
+let safetyBackfilling = false;
+async function backfillSafetyCopies() {
+  if (safetyBackfilling || safetyOff()) return;
+  safetyBackfilling = true;
+  try {
+    const dir = dataDir();
+    let files = [];
+    try { files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.json') && f !== 'folders.json'); } catch { return; }
+    for (const f of files) {
+      if (safetyOff() || dir !== dataDir()) return;
+      while (storageSwitching) await new Promise((r) => setTimeout(r, 1000));
+      try {
+        const file = path.join(dir, f), dest = path.join(safetyDir(), f);
+        const st = await fsp.stat(file);
+        const have = await fsp.stat(dest).catch(() => null);
+        if (have && have.mtimeMs >= st.mtimeMs) continue;
+        if (!(await looksWhole(file))) continue;
+        await fsp.mkdir(safetyDir(), { recursive: true });
+        await fsp.copyFile(file, dest + '.tmp');
+        await fsp.rename(dest + '.tmp', dest);
+        safetyTaken.add(dir + '|' + path.basename(f, '.json'));
+      } catch { /* that one is left for its next save */ }
+      await new Promise((r) => setTimeout(r, SAFETY_PAUSE_MS));
+    }
+  } finally { safetyBackfilling = false; }
+}
+const SAFETY_PAUSE_MS = process.argv.includes('--smoke') ? 5 : 250;
+/*
+ * A board that has just opened was read whole, so it is a good spare: a little later - never while
+ * the board is still opening - the system copies the file over. Nothing is read or written by the
+ * app itself, so there is nothing for the pen to wait on.
+ */
+function keepOpenedBoard(dir, id) {
+  const key = dir + '|' + id;
+  if (safetyOff() || safetyTaken.has(key)) return;
+  setTimeout(() => { takeSafetyCopy(dir, id).catch(() => {}); }, process.argv.includes('--smoke') ? 200 : 8000);
+}
+const safetyTaken = new Set();
+/** Does this file look whole: starts with {, ends with }, no run of zeros at its end? Reads only its two ends. */
+async function looksWhole(file) {
+  let fh;
+  try {
+    fh = await fsp.open(file, 'r');
+    const { size } = await fh.stat();
+    if (size < 2) return false;
+    const n = Math.min(256, size);
+    const head = Buffer.alloc(n), tail = Buffer.alloc(n);
+    await fh.read(head, 0, n, 0);
+    await fh.read(tail, 0, n, size - n);
+    if (tail.includes(0)) return false;
+    return head.toString('utf8').trimStart().startsWith('{') && tail.toString('utf8').trimEnd().endsWith('}');
+  } catch { return false; } finally { await fh?.close().catch(() => {}); }
+}
+async function takeSafetyCopy(dir, id) {
+  const key = dir + '|' + id;
+  if (safetyOff() || safetyTaken.has(key)) return;
+  try {
+    const file = path.join(dir, id + '.json');
+    // a brand-new board has nothing on disk yet, and a damaged one is never copied over the good
+    // copy kept from before: either way it is looked at again at the next save
+    if (!(await looksWhole(file))) return;
+    await fsp.mkdir(safetyDir(), { recursive: true });
+    const dest = path.join(safetyDir(), id + '.json'), tmp = dest + '.' + process.pid + '.tmp';
+    await fsp.copyFile(file, tmp);
+    await fsp.rename(tmp, dest);
+    safetyTaken.add(key);
+  } catch (e) { console.warn('[safety] no copy of', id, e?.message || e); }
+}
+
 async function writeAtomic(file, text) {
   const tmp = file + '.' + process.pid + '.tmp';
   await fsp.writeFile(tmp, text);
@@ -1341,6 +1534,20 @@ function ipc() {
     if (r.canceled || !r.filePaths[0]) return { canceled: true };
     return checkPickedFolder(r.filePaths[0]);
   });
+  ipcMain.handle('safety:get', () => safetyInfo());
+  ipcMain.handle('safety:choose', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose where GazBoard keeps safety copies', properties: ['openDirectory', 'createDirectory'], defaultPath: safetyDir()
+    });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    return moveSafetyCopies(r.filePaths[0]);
+  });
+  ipcMain.handle('safety:apply', (_e, dir) => moveSafetyCopies(dir));
+  ipcMain.handle('safety:reset', () => moveSafetyCopies(null, true));
+  ipcMain.handle('safety:setOff', (_e, off) => setSafetyOff(off));
+  ipcMain.handle('safety:backfill', () => { backfillSafetyCopies().catch(() => {}); return { started: true }; });
+  ipcMain.handle('safety:busy', () => safetyBackfilling);
+  ipcMain.handle('safety:open', async () => { const d = safetyDir(); await fsp.mkdir(d, { recursive: true }).catch(() => {}); return shell.openPath(d); });
   ipcMain.handle('storage:apply', async (_e, opts = {}) =>
     applyStorageLocation(opts.path, opts.mode));
   ipcMain.handle('storage:reset', async (_e, opts = {}) =>
@@ -1544,9 +1751,10 @@ function ipc() {
     let changed = false;
     const out = [];
     const one = async (f) => {
+      let st = null, was = null;
       try {
-        const st = await fsp.stat(path.join(dir, f));
-        const was = index[f];
+        st = await fsp.stat(path.join(dir, f));
+        was = index[f];
         if (was && was.mtime === st.mtimeMs && was.size === st.size) { if (was.meta) out.push({ ...was.meta, modified: st.mtimeMs }); return; }
         const raw = JSON.parse(await fsp.readFile(path.join(dir, f), 'utf8'));
         changed = true;
@@ -1554,7 +1762,15 @@ function ipc() {
         const meta = { id: raw.id || path.basename(f, '.json'), name: raw.name || 'Untitled board', objects: (raw.objects || []).length, thumb: raw.thumb || null, origin: raw.origin || null };
         index[f] = { mtime: st.mtimeMs, size: st.size, meta };
         out.push({ ...meta, modified: st.mtimeMs });
-      } catch { /* half-written or unreadable: left out this time, looked at again next time */ }
+      } catch {
+        /*
+         * Half-written, not downloaded yet, or damaged. A file this computer has known as a board
+         * stays listed under the name it had, so it can still be clicked - and clicking it says what
+         * is wrong (boards:check) - instead of quietly vanishing from My boards. Anything never seen
+         * as a board is left out, and looked at again next time.
+         */
+        if (st && was && was.meta) out.push({ ...was.meta, modified: st.mtimeMs, damaged: true });
+      }
     };
     // a few at a time: a cloud drive answers several requests at once much faster than one by one
     for (let i = 0; i < files.length; i += 6) await Promise.all(files.slice(i, i + 6).map(one));
@@ -1571,12 +1787,37 @@ function ipc() {
    */
   const safeBoardId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 200
     && !/[\\/:*?"<>|\u0000-\u001f]/.test(id) && !id.startsWith('.') && id.trim() === id;
+  /*
+   * Why a board would not open, for the message My boards shows instead of
+   * doing nothing: not there, not readable (a cloud drive that has not brought
+   * it down), or there but damaged - and whether a safety copy can stand in.
+   */
+  ipcMain.handle('boards:check', async (_e, id) => {
+    if (!safeBoardId(id)) return { state: 'missing', safety: null };
+    let state = 'ok';
+    try {
+      const raw = JSON.parse(await fsp.readFile(path.join(dataDir(), id + '.json'), 'utf8'));
+      if (!StorageLocation.isBoardFile(raw)) state = 'damaged';
+    } catch (e) { state = e.code === 'ENOENT' ? 'missing' : e.code ? 'unreadable' : 'damaged'; }
+    let safety = null;
+    try { safety = (await fsp.stat(path.join(safetyDir(), id + '.json'))).mtimeMs; } catch { /* none kept */ }
+    return { state, safety };
+  });
+  ipcMain.handle('boards:loadSafety', async (_e, id) => {
+    if (!safeBoardId(id)) return null;
+    try {
+      const raw = JSON.parse(await fsp.readFile(path.join(safetyDir(), id + '.json'), 'utf8'));
+      return StorageLocation.isBoardFile(raw) ? raw : null;
+    } catch { return null; }
+  });
   ipcMain.handle('boards:load', async (_e, id) => {
     await ensureDataDir();
     if (!safeBoardId(id)) return null;
     try {
       const raw = JSON.parse(await fsp.readFile(path.join(dataDir(), id + '.json'), 'utf8'));
-      return StorageLocation.isBoardFile(raw) ? raw : null;
+      if (!StorageLocation.isBoardFile(raw)) return null;
+      keepOpenedBoard(dataDir(), id);
+      return raw;
     } catch { return null; }
   });
   /*
@@ -1588,6 +1829,7 @@ function ipc() {
     await ensureDataDir();
     // a board's id is its file name: one that could reach outside the boards folder is never written
     if (!safeBoardId(id)) return false;
+    await takeSafetyCopy(dataDir(), id);
     // the board and the "last open" pointer are two separate files; there is no
     // ordering between them, so they go out together rather than one after the
     // other
@@ -1857,7 +2099,7 @@ function ipc() {
       }
       if (text !== null) { try { const raw = JSON.parse(text); if (StorageLocation.isBoardFile(raw)) doc = raw; } catch { doc = null; } }
       if (asked) startupMark('last board ready to hand over');
-      if (doc) return asText ? { json: text, reason: 'pointer' } : { board: doc, reason: 'pointer' };
+      if (doc) { keepOpenedBoard(dataDir(), wanted); return asText ? { json: text, reason: 'pointer' } : { board: doc, reason: 'pointer' }; }
     }
     // pointer missing or stale - fall back to the newest board that has anything in it
     const files = (await fsp.readdir(dataDir())).filter((f) => f.endsWith('.json'));
@@ -1890,6 +2132,8 @@ function ipc() {
     let isBoard = false;
     try { isBoard = safeBoardId(id) && StorageLocation.isBoardFile(JSON.parse(await fsp.readFile(file, 'utf8'))); } catch {}
     if (isBoard) { try { await fsp.unlink(file); ok = true; } catch { ok = false; } }
+    // a board deleted for good leaves no safety copy behind on this computer
+    if (ok) await fsp.rm(path.join(safetyDir(), String(id) + '.json'), { force: true }).catch(() => {});
     // The "last open" pointer must not go on naming a board that no longer
     // exists, or the next launch spends its first moments trying to open a
     // deleted file before falling back.

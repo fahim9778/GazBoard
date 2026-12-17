@@ -184,6 +184,17 @@ contextBridge.exposeInMainWorld('board', {
   saveDialog: (opts) => ipcRenderer.invoke('dialog:save', opts),
   showItem: (p) => ipcRenderer.invoke('shell:showItem', p),
   openBoardsFolder: () => ipcRenderer.invoke('shell:openBoards'),
+  // where the safety copies of the boards are kept (main.js, takeSafetyCopy)
+  safety: {
+    get: () => ipcRenderer.invoke('safety:get'),
+    choose: () => ipcRenderer.invoke('safety:choose'),
+    apply: (dir) => ipcRenderer.invoke('safety:apply', dir),
+    reset: () => ipcRenderer.invoke('safety:reset'),
+    open: () => ipcRenderer.invoke('safety:open'),
+    setOff: (off) => ipcRenderer.invoke('safety:setOff', !!off),
+    backfill: () => ipcRenderer.invoke('safety:backfill'),
+    busy: () => ipcRenderer.invoke('safety:busy')
+  },
   storage: {
     get: () => ipcRenderer.invoke('storage:get'),
     choose: () => ipcRenderer.invoke('storage:choose'),
@@ -211,6 +222,8 @@ contextBridge.exposeInMainWorld('board', {
   boards: {
     list: () => ipcRenderer.invoke('boards:list'),
     load: (id) => ipcRenderer.invoke('boards:load', id),
+    check: (id) => ipcRenderer.invoke('boards:check', id),
+    loadSafety: (id) => ipcRenderer.invoke('boards:loadSafety', id),
     save: (b) => ipcRenderer.invoke('boards:save', b),
     // a big board handed over in pieces, then written whole (see boards:saveParts in main.js)
     savePart: (token, text) => ipcRenderer.invoke('boards:savePart', token, text),
