@@ -1216,7 +1216,7 @@ class App {
     if (!force && !i.boards) { this.settings.safetyAsked = true; this.saveSettings(); return null; }   // nothing to keep a spare of yet
     const mb = Math.max(0.1, i.boardsBytes / 1048576).toFixed(1);
     const answer = await this.choose(t('Keep safety copies of your boards?'),
-      t('GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}', { size: mb, dir: i.dir }),
+      t('GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}', { size: mb, dir: i.dir }),
       [{ id: 'keep', label: t('Yes, keep them there'), primary: true }, { id: 'elsewhere', label: t('Yes, in another folder…') }, { id: 'off', label: t('No, thanks') }]);
     if (!answer) return null;
     this.settings.safetyAsked = true; this.saveSettings();

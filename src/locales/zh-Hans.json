@@ -1455,17 +1455,17 @@
  "“{name}” could not be opened.": "无法打开“{name}”。",
  "Google Drive and OneDrive keep older versions of a file: right-click it there and look for Manage versions.": "Google Drive 和 OneDrive 会保留文件的旧版本：在那里右键点击该文件，找到“管理版本”。",
  "Safety copies": "安全副本",
- "One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.": "每个白板一份备用副本，保存在白板文件夹之外。如果某个白板的文件损坏（比如云盘出了问题），“我的白板”会提供打开备用副本的选项。",
  "The chosen safety-copies folder is not available, so they are kept in the usual place for now.": "所选的安全副本文件夹不可用，因此暂时保存在默认位置。",
- "{n} boards, {size} MB": "{n} 个白板，{size} MB",
  "Safety copies moved": "安全副本已移动",
  "Could not move the safety copies": "无法移动安全副本",
  "Safety copies moved back to the usual place": "安全副本已移回默认位置",
  "Keep safety copies of your boards?": "要为你的白板保留安全副本吗？",
- "GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}": "GazBoard 可以在这台电脑上、白板文件夹之外，为每个白板保留一份备用副本。如果某个白板损坏（比如 Google Drive 或 OneDrive 等云盘出问题），一键就能找回。你的白板大约需要 {size} MB。将保存在：{dir}",
  "Yes, keep them there": "好的，就放在那里",
  "Yes, in another folder…": "好的，放到其他文件夹…",
  "No, thanks": "不用了，谢谢",
  "Safety copies are on. You can change this in Settings → Storage.": "安全副本已开启。可以在 设置 → 存储 中更改。",
- "Keep safety copies": "保留安全副本"
+ "Keep safety copies": "保留安全副本",
+ "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "GazBoard 可以在这台电脑上、白板文件夹之外，为每个白板及其图片保留一份备用副本。如果白板或图片损坏（比如 Google Drive 或 OneDrive 等云盘出问题），一键就能找回。你的白板和图片大约需要 {size} MB。将保存在：{dir}",
+ "{n} boards, {m} pictures and media files, {size} MB": "{n} 个白板，{m} 个图片和媒体文件，{size} MB",
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "每个白板及其图片、PDF 页面和语音便笺的一份备用副本，保存在白板文件夹之外。损坏的白板会在“我的白板”中提供备用副本；损坏的图片会自动换成备用副本。"
 }

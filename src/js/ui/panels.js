@@ -1290,7 +1290,7 @@ export function createPanels(app) {
         safetyBox.replaceChildren(...[
           h('div', { style: 'font-weight:600;margin:14px 0 4px' }, t('Safety copies')),
           h('p', { style: 'font-size:12px;color:var(--text-2);line-height:1.6;margin:0 0 6px' },
-            t('One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.')),
+            t('One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.')),
           h('label', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px' },
             (() => {
               const box = h('input', { type: 'checkbox', 'data-safety-on': '' });
@@ -1308,7 +1308,7 @@ export function createPanels(app) {
             t('The chosen safety-copies folder is not available, so they are kept in the usual place for now.')) : null,
           i.off ? null : h('code', { style: 'font-size:11px;display:block;word-break:break-all;margin-bottom:4px' }, i.dir),
           i.off ? null : h('div', { style: 'font-size:12px;color:var(--text-2);margin-bottom:8px', 'data-safety-size': '' },
-            t('{n} boards, {size} MB', { n: i.count, size: mb < 0.1 && i.count ? '0.1' : mb.toFixed(1) })),
+            t('{n} boards, {m} pictures and media files, {size} MB', { n: i.count, m: i.media || 0, size: mb < 0.1 && i.count ? '0.1' : mb.toFixed(1) })),
           i.off ? null : h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
             h('button', { class: 'btn', onclick: async () => {
               const r = await window.board.safety.choose();

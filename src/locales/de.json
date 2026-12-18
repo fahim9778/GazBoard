@@ -1455,17 +1455,17 @@
  "“{name}” could not be opened.": "„{name}“ konnte nicht geöffnet werden.",
  "Google Drive and OneDrive keep older versions of a file: right-click it there and look for Manage versions.": "Google Drive und OneDrive bewahren ältere Versionen einer Datei auf: dort mit der rechten Maustaste darauf klicken und „Versionen verwalten“ suchen.",
  "Safety copies": "Sicherheitskopien",
- "One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.": "Eine Ersatzkopie jedes Whiteboards, außerhalb des Whiteboard-Ordners aufbewahrt. Wird die Datei eines Whiteboards je beschädigt (etwa durch ein Cloud-Laufwerk), bietet „Meine Whiteboards“ an, die Ersatzkopie zu öffnen.",
  "The chosen safety-copies folder is not available, so they are kept in the usual place for now.": "Der gewählte Ordner für Sicherheitskopien ist nicht verfügbar, daher liegen sie vorerst am üblichen Ort.",
- "{n} boards, {size} MB": "{n} Whiteboards, {size} MB",
  "Safety copies moved": "Sicherheitskopien verschoben",
  "Could not move the safety copies": "Sicherheitskopien konnten nicht verschoben werden",
  "Safety copies moved back to the usual place": "Sicherheitskopien zurück an den üblichen Ort verschoben",
  "Keep safety copies of your boards?": "Sicherheitskopien Ihrer Whiteboards behalten?",
- "GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}": "GazBoard kann von jedem Whiteboard eine Ersatzkopie auf diesem Computer aufbewahren, außerhalb Ihres Whiteboard-Ordners. Wird ein Whiteboard je beschädigt - etwa durch ein Cloud-Laufwerk wie Google Drive oder OneDrive -, holen Sie es mit einem Klick zurück. Ihre Whiteboards brauchen etwa {size} MB. Aufbewahrt würden sie in: {dir}",
  "Yes, keep them there": "Ja, dort aufbewahren",
  "Yes, in another folder…": "Ja, in einem anderen Ordner…",
  "No, thanks": "Nein, danke",
  "Safety copies are on. You can change this in Settings → Storage.": "Sicherheitskopien sind an. Ändern können Sie das unter Einstellungen → Speicher.",
- "Keep safety copies": "Sicherheitskopien behalten"
+ "Keep safety copies": "Sicherheitskopien behalten",
+ "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "GazBoard kann von jedem Whiteboard und seinen Bildern eine Ersatzkopie auf diesem Computer aufbewahren, außerhalb Ihres Whiteboard-Ordners. Wird ein Whiteboard oder Bild je beschädigt - etwa durch ein Cloud-Laufwerk wie Google Drive oder OneDrive -, holen Sie es mit einem Klick zurück. Ihre Whiteboards und Bilder brauchen etwa {size} MB. Aufbewahrt würden sie in: {dir}",
+ "{n} boards, {m} pictures and media files, {size} MB": "{n} Whiteboards, {m} Bilder und Mediendateien, {size} MB",
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "Eine Ersatzkopie jedes Whiteboards und seiner Bilder, PDF-Seiten und Sprachnotizen, außerhalb des Whiteboard-Ordners aufbewahrt. Ein beschädigtes Whiteboard bietet in „Meine Whiteboards“ seine Ersatzkopie an; ein beschädigtes Bild wird von selbst durch seine Ersatzkopie ersetzt."
 }

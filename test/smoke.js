@@ -10622,7 +10622,53 @@ async function run(win, app) {
       if (a.panels.open) a.panels.close();
       return text;`);
     check('Settings → Storage shows the safety copies folder, its size and a Change folder button',
-      typeof shown === 'string' && shown.includes(path.dirname(safetyFile)) && /boards, [\d.]+ MB/.test(shown) && /Change folder/.test(shown), String(shown));
+      typeof shown === 'string' && shown.includes(path.dirname(safetyFile)) && /boards, \d+ pictures and media files, [\d.]+ MB/.test(shown) && /Change folder/.test(shown), String(shown));
+    // pictures, PDF pages and voice notes get spares too: a damaged or missing one comes back by itself
+    {
+      const media = await js(`
+        const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+        // a small real PNG, different every run so it is stored fresh
+        const c = document.createElement('canvas'); c.width = 8; c.height = 8; const g = c.getContext('2d');
+        g.fillStyle = 'rgb(' + (Date.now() % 255) + ',90,40)'; g.fillRect(0, 0, 8, 8);
+        const url = c.toDataURL('image/png');
+        const put = await window.board.assets.put(url);
+        await wait(400);
+        return { id: put && put.id, url, dir: (await window.board.info()).boardsDir, info: await window.board.safety.get() };`);
+      // the media live beside the boards in a chosen folder, and in the app's own data otherwise
+      const mediaDir = await fs.access(path.join(media.dir, 'assets', media.id || 'none')).then(() => path.join(media.dir, 'assets'), () => path.join(app.getPath('userData'), 'assets'));
+      const original = path.join(mediaDir, media.id || 'none');
+      const spare = path.join(path.dirname(safetyFile), 'assets', media.id || 'none');
+      const spared = await fs.readFile(spare).catch(() => null);
+      check('a new picture gets its own spare a moment after it is stored',
+        !!media.id && !!spared && media.info.media >= 1, JSON.stringify({ id: media.id, spare, has: !!spared, info: media.info }));
+      // the boards folder copy gets damaged the way a cloud drive damages it: same size, wrong bytes
+      const good = await fs.readFile(original);
+      const bad = Buffer.from(good); bad.fill(0, Math.floor(bad.length / 2));
+      await fs.writeFile(original, bad);
+      const back = await js(`return await window.board.assets.get('${media.id}');`);
+      await new Promise((r) => setTimeout(r, 300));
+      const mended = await fs.readFile(original);
+      check('a damaged picture is read from its spare, and the boards folder copy is mended',
+        back === media.url && mended.equals(good), JSON.stringify({ sameAsStored: back === media.url, gotLength: back && back.length, mended: mended.equals(good) }));
+      await fs.rm(original, { force: true });
+      const back2 = await js(`return await window.board.assets.get('${media.id}');`);
+      await new Promise((r) => setTimeout(r, 300));
+      check('a picture missing from the boards folder comes back from its spare',
+        back2 === media.url && await fs.access(original).then(() => true, () => false), JSON.stringify({ same: back2 === media.url }));
+      // a picture damaged BEFORE it had a spare is never kept as a spare
+      const id2 = 'a'.repeat(64) + '.png';
+      await fs.writeFile(path.join(mediaDir, id2), Buffer.from('not really a picture'));
+      await js(`await window.board.safety.backfill(); for (let k = 0; k < 100 && await window.board.safety.busy(); k++) await new Promise((r) => setTimeout(r, 50)); return 1;`);
+      check('a damaged picture is never copied in as a spare',
+        !(await fs.access(path.join(path.dirname(safetyFile), 'assets', id2)).then(() => true, () => false)), id2);
+      await fs.rm(path.join(mediaDir, id2), { force: true });
+      // moving the safety copies takes the media spares along
+      const elsewhere2 = path.join(app.getPath('temp'), 'gb-safety-media-' + Date.now());
+      const mv = await js(`const r = await window.board.safety.apply(${JSON.stringify(elsewhere2)}); const i = await window.board.safety.get(); await window.board.safety.reset(); return { r, i };`);
+      check('moving the safety copies takes the pictures along, and Reset brings them back',
+        mv.r.ok && mv.i.media >= 1 && await fs.access(spare).then(() => true, () => false)
+          && !(await fs.access(path.join(elsewhere2, 'GazBoard safety copies', 'assets', media.id)).then(() => true, () => false)), JSON.stringify(mv));
+    }
     // the one-time question after the update: "No" turns them off (and clears the spares), "Yes" makes a
     // spare of every board in the background; opening a board keeps a spare of it a moment later
     const offer = await js(`
@@ -10633,6 +10679,7 @@ async function run(win, app) {
       a.choose = async (title, text, choices) => { asked.push({ title, text, ids: choices.map((c) => c.id) }); return r.say; };
       r.say = 'off'; r.no = await a.offerSafetyCopies({ force: true });
       r.afterNo = await window.board.safety.get();
+      r.mediaGone = r.afterNo.media === 0;
       await window.board.boards.save({ id: '${prep.id}', json: JSON.stringify({ id: '${prep.id}', name: 'Damaged lecture', schema: 2, objects: [{ id: 'dmg9', type: 'shape', kind: 'rect', x: 0, y: 0, w: 4, h: 4, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 1 }], pages: [], background: { color: '#ffffff' } }), setLast: false });
       r.checkWhileOff = await window.board.boards.check('${prep.id}');
       r.say = 'keep'; r.yes = await a.offerSafetyCopies({ force: true });
@@ -10645,10 +10692,11 @@ async function run(win, app) {
       offer.asked.length === 2 && /Keep safety copies/.test(offer.asked[0].title) && offer.asked[0].text.includes(path.dirname(safetyFile)) && /MB/.test(offer.asked[0].text)
         && offer.asked[0].ids.join() === 'keep,elsewhere,off' && offer.remembered, JSON.stringify(offer.asked));
     check('saying no turns safety copies off, clears the spares and makes no new ones',
-      offer.no === 'off' && offer.afterNo.off === true && offer.afterNo.count === 0 && offer.checkWhileOff.safety === null,
+      offer.no === 'off' && offer.afterNo.off === true && offer.afterNo.count === 0 && offer.mediaGone && offer.checkWhileOff.safety === null,
       JSON.stringify({ no: offer.no, afterNo: offer.afterNo, checkWhileOff: offer.checkWhileOff }));
     check('saying yes turns them on and makes a spare of every board in the background',
-      offer.yes === 'keep' && offer.afterYes.off === false && offer.afterYes.count >= offer.afterYes.boards - 1 && offer.afterYes.count >= 1,
+      offer.yes === 'keep' && offer.afterYes.off === false && offer.afterYes.count >= offer.afterYes.boards - 1 && offer.afterYes.count >= 1
+        && offer.afterYes.media >= 1 && offer.afterYes.media >= offer.afterYes.boardMedia - 1,
       JSON.stringify({ yes: offer.yes, afterYes: offer.afterYes }));
     await js(`await window.board.boards.remove('${prep.id}'); return 1;`);
     check('deleting the board for good removes its safety copy too',

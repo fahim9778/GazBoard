@@ -1455,17 +1455,17 @@
  "“{name}” could not be opened.": "Não foi possível abrir “{name}”.",
  "Google Drive and OneDrive keep older versions of a file: right-click it there and look for Manage versions.": "O Google Drive e o OneDrive guardam versões anteriores de um arquivo: clique nele com o botão direito lá e procure “Gerenciar versões”.",
  "Safety copies": "Cópias de segurança",
- "One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.": "Uma cópia reserva de cada quadro, guardada fora da pasta de quadros. Se o arquivo de um quadro for danificado (por uma falha na nuvem), Meus quadros oferece abrir a cópia.",
  "The chosen safety-copies folder is not available, so they are kept in the usual place for now.": "A pasta escolhida para as cópias de segurança não está disponível, então por enquanto elas ficam no lugar de sempre.",
- "{n} boards, {size} MB": "{n} quadros, {size} MB",
  "Safety copies moved": "Cópias de segurança movidas",
  "Could not move the safety copies": "Não foi possível mover as cópias de segurança",
  "Safety copies moved back to the usual place": "Cópias de segurança de volta ao lugar de sempre",
  "Keep safety copies of your boards?": "Guardar cópias de segurança dos seus quadros?",
- "GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}": "O GazBoard pode guardar uma cópia reserva de cada quadro neste computador, fora da sua pasta de quadros. Se um quadro for danificado - por uma nuvem como Google Drive ou OneDrive -, você o recupera com um clique. Seus quadros precisam de cerca de {size} MB. Seriam guardadas em: {dir}",
  "Yes, keep them there": "Sim, guardar ali",
  "Yes, in another folder…": "Sim, em outra pasta…",
  "No, thanks": "Não, obrigado",
  "Safety copies are on. You can change this in Settings → Storage.": "As cópias de segurança estão ativadas. Você pode mudar isso em Configurações → Armazenamento.",
- "Keep safety copies": "Guardar cópias de segurança"
+ "Keep safety copies": "Guardar cópias de segurança",
+ "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "O GazBoard pode guardar uma cópia reserva de cada quadro e suas imagens neste computador, fora da sua pasta de quadros. Se um quadro ou uma imagem for danificado - por uma nuvem como Google Drive ou OneDrive -, você o recupera com um clique. Seus quadros e imagens precisam de cerca de {size} MB. Seriam guardadas em: {dir}",
+ "{n} boards, {m} pictures and media files, {size} MB": "{n} quadros, {m} imagens e arquivos de mídia, {size} MB",
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "Uma cópia reserva de cada quadro e de suas imagens, páginas PDF e notas de voz, guardada fora da pasta de quadros. Um quadro danificado oferece sua cópia em Meus quadros; uma imagem danificada é trocada sozinha pela cópia."
 }

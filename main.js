@@ -488,15 +488,23 @@ async function safetyInfo() {
       try { bytes += (await fsp.stat(path.join(dir, f))).size; count++; } catch { /* gone meanwhile */ }
     }
   } catch { /* none kept yet */ }
-  let boardsBytes = 0, boards = 0;
-  try {
-    for (const f of await fsp.readdir(dataDir())) {
-      if (!f.endsWith('.json') || f === 'folders.json') continue;
-      try { boardsBytes += (await fsp.stat(path.join(dataDir(), f))).size; boards++; } catch { /* gone meanwhile */ }
-    }
-  } catch { /* no boards folder yet */ }
+  const sizeOf = async (folder, keep) => {
+    let n = 0, b = 0;
+    try {
+      for (const f of await fsp.readdir(folder)) {
+        if (!keep(f)) continue;
+        try { b += (await fsp.stat(path.join(folder, f))).size; n++; } catch { /* gone meanwhile */ }
+      }
+    } catch { /* not there yet */ }
+    return { n, b };
+  };
+  const spareMedia = await sizeOf(path.join(dir, 'assets'), (f) => ASSET_NAME.test(f));
+  const boardFiles = await sizeOf(dataDir(), (f) => f.endsWith('.json') && f !== 'folders.json');
+  const media = await sizeOf(assetsDir(), (f) => ASSET_NAME.test(f));
   const chosen = chosenSafetyDir();
-  return { dir, custom: !!chosen, missing: !!chosen && path.resolve(dir) !== chosen, off: safetyOff(), count, bytes, boards, boardsBytes };
+  return { dir, custom: !!chosen, missing: !!chosen && path.resolve(dir) !== chosen, off: safetyOff(),
+    count, bytes: bytes + spareMedia.b, media: spareMedia.n,
+    boards: boardFiles.n, boardsBytes: boardFiles.b + media.b, boardMedia: media.n };
 }
 /**
  * Keep the safety copies in another folder: they are moved there (copied, then the old ones
@@ -522,10 +530,16 @@ async function moveSafetyCopies(target, reset = false) {
   if (path.resolve(from) !== path.resolve(to)) {
     let files = [];
     try { files = (await fsp.readdir(from)).filter((f) => f.endsWith('.json')); } catch { /* nothing kept yet */ }
+    let media = [];
+    try { media = (await fsp.readdir(path.join(from, 'assets'))).filter((f) => ASSET_NAME.test(f)); } catch { /* no media kept yet */ }
     try {
       for (const f of files) { await fsp.copyFile(path.join(from, f), path.join(to, f)); moved++; }
+      if (media.length) await fsp.mkdir(path.join(to, 'assets'), { recursive: true });
+      for (const f of media) { await fsp.copyFile(path.join(from, 'assets', f), path.join(to, 'assets', f)); await new Promise((r) => setImmediate(r)); }
     } catch (e) { return { ok: false, error: 'Could not copy the safety copies there (' + (e.code || e.message) + '). Nothing was changed.' }; }
     for (const f of files) await fsp.rm(path.join(from, f), { force: true }).catch(() => {});
+    for (const f of media) await fsp.rm(path.join(from, 'assets', f), { force: true }).catch(() => {});
+    await fsp.rmdir(path.join(from, 'assets')).catch(() => {});
   }
   try { await writeSafetyCfg({ ...readSafetyCfg(), dir: reset ? null : to }); } catch (e) { return { ok: false, error: e.message }; }
   safetyDirSeen = { dir: null, at: 0 };
@@ -540,7 +554,8 @@ async function setSafetyOff(off) {
   if (off) {
     const dir = safetyDir();
     try { for (const f of await fsp.readdir(dir)) if (f.endsWith('.json')) await fsp.rm(path.join(dir, f), { force: true }).catch(() => {}); } catch { /* none kept */ }
-    safetyTaken.clear();
+    await fsp.rm(path.join(dir, 'assets'), { recursive: true, force: true }).catch(() => {});
+    safetyTaken.clear(); mediaSpared.clear();
   }
   return { ok: true, off: !!off };
 }
@@ -574,9 +589,76 @@ async function backfillSafetyCopies() {
       } catch { /* that one is left for its next save */ }
       await new Promise((r) => setTimeout(r, SAFETY_PAUSE_MS));
     }
+    // then the pictures, PDF pages and voice notes, each one only once
+    let media = [];
+    try { media = (await fsp.readdir(assetsDir())).filter((f) => ASSET_NAME.test(f)); } catch { /* none yet */ }
+    for (const f of media) {
+      if (safetyOff() || dir !== dataDir()) return;
+      while (storageSwitching) await new Promise((r) => setTimeout(r, 1000));
+      if (await spareMedia(f)) await new Promise((r) => setTimeout(r, SAFETY_PAUSE_MS));
+    }
   } finally { safetyBackfilling = false; }
 }
+/*
+ * Spares of the media. A picture, PDF or voice note never changes once stored - its file is named
+ * after the SHA-256 of its contents - so each is copied once and never again, and whether a copy is
+ * whole can always be told by hashing it. The hashing reads the file a slice at a time and lets
+ * everything else run between slices, so it never holds anything up.
+ */
+const mediaSpared = new Set();
+const spareMediaDir = () => path.join(safetyDir(), 'assets');
+async function fileMatchesName(file, name) {
+  const want = name.split('.')[0].toLowerCase();
+  return new Promise((resolve) => {
+    const h = crypto.createHash('sha256');
+    const rs = fs.createReadStream(file, { highWaterMark: 256 * 1024 });
+    rs.on('data', (chunk) => h.update(chunk));
+    rs.on('error', () => resolve(false));
+    rs.on('end', () => resolve(h.digest('hex') === want));
+  });
+}
+/** The same check for bytes already read: hashed a slice at a time, with a pause for everything else between slices. */
+async function bytesMatchName(buf, name) {
+  const h = crypto.createHash('sha256'), step = 1024 * 1024;
+  for (let i = 0; i < buf.length; i += step) {
+    h.update(buf.subarray(i, i + step));
+    if (i + step < buf.length) await new Promise((r) => setImmediate(r));
+  }
+  return h.digest('hex') === name.split('.')[0].toLowerCase();
+}
+/** A spare of one stored media file, unless there is one already. True when one was made. */
+async function spareMedia(name) {
+  if (safetyOff() || !ASSET_NAME.test(name) || mediaSpared.has(name)) return false;
+  const dest = path.join(spareMediaDir(), name);
+  try { await fsp.access(dest); mediaSpared.add(name); return false; } catch { /* not yet */ }
+  const src = path.join(assetsDir(), name);
+  // a damaged picture is never kept as its own spare
+  if (!(await fileMatchesName(src, name))) return false;
+  try {
+    await fsp.mkdir(spareMediaDir(), { recursive: true });
+    await fsp.copyFile(src, dest + '.tmp');
+    await fsp.rename(dest + '.tmp', dest);
+    mediaSpared.add(name);
+    return true;
+  } catch { return false; }
+}
+/** A picture that is missing or damaged in the boards folder, read from its spare - and put back. */
+async function mediaFromSpare(name) {
+  const spare = path.join(spareMediaDir(), name);
+  if (!(await fileMatchesName(spare, name))) return null;
+  const buf = await fsp.readFile(spare).catch(() => null);
+  if (!buf) return null;
+  // mend the boards folder too, quietly: the spare is known to be whole
+  fsp.mkdir(assetsDir(), { recursive: true }).then(() => fsp.copyFile(spare, path.join(assetsDir(), name) + '.tmp'))
+    .then(() => fsp.rename(path.join(assetsDir(), name) + '.tmp', path.join(assetsDir(), name))).catch(() => {});
+  return buf;
+}
 const SAFETY_PAUSE_MS = process.argv.includes('--smoke') ? 5 : 250;
+/** Once a launch, a minute in: whatever has no spare yet gets one, in the background. */
+function scheduleSafetyCatchUp() {
+  if (process.argv.includes('--smoke')) return;
+  setTimeout(() => { if (!safetyOff() && fs.existsSync(safetyDir())) backfillSafetyCopies().catch(() => {}); }, 60000);
+}
 /*
  * A board that has just opened was read whole, so it is a good spare: a little later - never while
  * the board is still opening - the system copies the file over. Nothing is read or written by the
@@ -1907,6 +1989,8 @@ function ipc() {
       // already stored: the name IS the contents, so there is nothing to do
       try { await fsp.access(file); return { id }; } catch { /* first time */ }
       await writeAtomic(file, d.buf);
+      // its spare, a little later, out of the way of whatever brought the picture in
+      if (!safetyOff()) setTimeout(() => { spareMedia(id).catch(() => {}); }, process.argv.includes('--smoke') ? 50 : 5000);
       return { id };
     } catch { return null; }
   }));
@@ -1914,11 +1998,15 @@ function ipc() {
   /** Read one picture back as a data: URL. Null when it is not there. */
   ipcMain.handle('assets:get', async (_e, id) => {
     if (!ASSET_NAME.test(String(id || ''))) return null;
-    try {
-      const buf = await fsp.readFile(path.join(assetsDir(), id));
-      const mime = ASSET_MIME[String(id).split('.').pop()] || 'application/octet-stream';
-      return 'data:' + mime + ';base64,' + buf.toString('base64');
-    } catch { return null; }
+    const mime = ASSET_MIME[String(id).split('.').pop()] || 'application/octet-stream';
+    const file = path.join(assetsDir(), id);
+    let buf = await fsp.readFile(file).catch(() => null);
+    // missing, or not what its name says it is: the spare stands in (and mends the folder) when there is one
+    if (!safetyOff() && (!buf || !(await bytesMatchName(buf, id)))) {
+      const spare = await mediaFromSpare(id).catch(() => null);
+      if (spare) buf = spare;
+    }
+    return buf ? 'data:' + mime + ';base64,' + buf.toString('base64') : null;
   });
 
   /** Which of these are already stored. Used to avoid sending bytes needlessly. */
@@ -2315,6 +2403,7 @@ if (!singleInstance) {
   app.on('open-file', (e, filePath) => { e.preventDefault(); openBoardPath(filePath); });   // macOS
 
   app.whenReady().then(async () => {
+    scheduleSafetyCatchUp();
     startupMark('Electron ready');
     registerProtocol();
     showSplash();

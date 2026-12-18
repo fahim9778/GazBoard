@@ -1455,17 +1455,17 @@
  "“{name}” could not be opened.": "تعذّر فتح «{name}».",
  "Google Drive and OneDrive keep older versions of a file: right-click it there and look for Manage versions.": "يحتفظ Google Drive وOneDrive بإصدارات أقدم من الملف: انقر عليه بزر الماوس الأيمن هناك وابحث عن «إدارة الإصدارات».",
  "Safety copies": "نسخ الأمان",
- "One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.": "نسخة احتياطية واحدة من كل لوحة، محفوظة خارج مجلد اللوحات. إذا تلف ملف لوحة يومًا (بسبب خلل في التخزين السحابي)، تعرض «لوحاتي» فتح نسختها الاحتياطية.",
  "The chosen safety-copies folder is not available, so they are kept in the usual place for now.": "مجلد نسخ الأمان المختار غير متاح، لذا تُحفظ في المكان المعتاد مؤقتًا.",
- "{n} boards, {size} MB": "{n} لوحة، {size} ميغابايت",
  "Safety copies moved": "نُقلت نسخ الأمان",
  "Could not move the safety copies": "تعذّر نقل نسخ الأمان",
  "Safety copies moved back to the usual place": "أُعيدت نسخ الأمان إلى المكان المعتاد",
  "Keep safety copies of your boards?": "هل تحتفظ بنسخ أمان من لوحاتك؟",
- "GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}": "يمكن لـ GazBoard الاحتفاظ بنسخة احتياطية من كل لوحة على هذا الكمبيوتر، خارج مجلد اللوحات. إذا تلفت لوحة يومًا - بسبب تخزين سحابي مثل Google Drive أو OneDrive - تستعيدها بنقرة واحدة. تحتاج لوحاتك نحو {size} ميغابايت. ستُحفظ في: {dir}",
  "Yes, keep them there": "نعم، احتفظ بها هناك",
  "Yes, in another folder…": "نعم، في مجلد آخر…",
  "No, thanks": "لا، شكرًا",
  "Safety copies are on. You can change this in Settings → Storage.": "نسخ الأمان مفعّلة. يمكنك تغيير ذلك من الإعدادات ← التخزين.",
- "Keep safety copies": "الاحتفاظ بنسخ الأمان"
+ "Keep safety copies": "الاحتفاظ بنسخ الأمان",
+ "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "يمكن لـ GazBoard الاحتفاظ بنسخة احتياطية من كل لوحة وصورها على هذا الكمبيوتر، خارج مجلد اللوحات. إذا تلفت لوحة أو صورة يومًا - بسبب تخزين سحابي مثل Google Drive أو OneDrive - تستعيدها بنقرة واحدة. تحتاج لوحاتك وصورها نحو {size} ميغابايت. ستُحفظ في: {dir}",
+ "{n} boards, {m} pictures and media files, {size} MB": "{n} لوحة، {m} صورة وملف وسائط، {size} ميغابايت",
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "نسخة احتياطية واحدة من كل لوحة ومن صورها وصفحات PDF والملاحظات الصوتية، محفوظة خارج مجلد اللوحات. اللوحة التالفة تعرض نسختها الاحتياطية في «لوحاتي»؛ والصورة التالفة تُستبدل بنسختها الاحتياطية تلقائيًا."
 }

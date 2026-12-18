@@ -1455,17 +1455,17 @@
  "“{name}” could not be opened.": "No se pudo abrir «{name}».",
  "Google Drive and OneDrive keep older versions of a file: right-click it there and look for Manage versions.": "Google Drive y OneDrive guardan versiones anteriores de un archivo: haz clic derecho en él allí y busca «Gestionar versiones».",
  "Safety copies": "Copias de seguridad",
- "One spare copy of each board, kept outside the boards folder. If the file of a board is ever damaged (a cloud drive acting up), My boards offers to open its spare.": "Una copia de repuesto de cada pizarra, guardada fuera de la carpeta de pizarras. Si el archivo de una pizarra se daña alguna vez (por un fallo de la nube), Mis pizarras ofrece abrir su copia.",
  "The chosen safety-copies folder is not available, so they are kept in the usual place for now.": "La carpeta elegida para las copias de seguridad no está disponible, así que por ahora se guardan en el lugar habitual.",
- "{n} boards, {size} MB": "{n} pizarras, {size} MB",
  "Safety copies moved": "Copias de seguridad movidas",
  "Could not move the safety copies": "No se pudieron mover las copias de seguridad",
  "Safety copies moved back to the usual place": "Copias de seguridad devueltas al lugar habitual",
  "Keep safety copies of your boards?": "¿Guardar copias de seguridad de tus pizarras?",
- "GazBoard can keep a spare copy of every board on this computer, outside your boards folder. If a board is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards need about {size} MB. They would be kept in: {dir}": "GazBoard puede guardar una copia de repuesto de cada pizarra en este equipo, fuera de tu carpeta de pizarras. Si una pizarra se daña alguna vez - por una nube como Google Drive u OneDrive -, la recuperas con un clic. Tus pizarras necesitan unos {size} MB. Se guardarían en: {dir}",
  "Yes, keep them there": "Sí, guardarlas ahí",
  "Yes, in another folder…": "Sí, en otra carpeta…",
  "No, thanks": "No, gracias",
  "Safety copies are on. You can change this in Settings → Storage.": "Las copias de seguridad están activadas. Puedes cambiarlo en Configuración → Almacenamiento.",
- "Keep safety copies": "Guardar copias de seguridad"
+ "Keep safety copies": "Guardar copias de seguridad",
+ "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "GazBoard puede guardar una copia de repuesto de cada pizarra y sus imágenes en este equipo, fuera de tu carpeta de pizarras. Si una pizarra o una imagen se daña alguna vez - por una nube como Google Drive u OneDrive -, la recuperas con un clic. Tus pizarras y sus imágenes necesitan unos {size} MB. Se guardarían en: {dir}",
+ "{n} boards, {m} pictures and media files, {size} MB": "{n} pizarras, {m} imágenes y archivos multimedia, {size} MB",
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "Una copia de repuesto de cada pizarra y de sus imágenes, páginas PDF y notas de voz, guardada fuera de la carpeta de pizarras. Una pizarra dañada ofrece su copia en Mis pizarras; una imagen dañada se reemplaza sola por su copia."
 }
