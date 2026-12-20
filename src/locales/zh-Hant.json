@@ -1467,5 +1467,7 @@
  "Keep safety copies": "保留安全副本",
  "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "GazBoard 可以在這台電腦上、白板資料夾之外，為每個白板及其圖片保留一份備用副本。如果白板或圖片損毀（例如 Google Drive 或 OneDrive 等雲端硬碟出問題），一鍵就能找回。你的白板和圖片大約需要 {size} MB。將存放在：{dir}",
  "{n} boards, {m} pictures and media files, {size} MB": "{n} 個白板，{m} 個圖片和媒體檔案，{size} MB",
- "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "每個白板及其圖片、PDF 頁面和語音備忘的一份備用副本，存放在白板資料夾之外。損毀的白板會在「我的白板」中提供備用副本；損毀的圖片會自動換成備用副本。"
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "每個白板及其圖片、PDF 頁面和語音備忘的一份備用副本，存放在白板資料夾之外。損毀的白板會在「我的白板」中提供備用副本；損毀的圖片會自動換成備用副本。",
+ "Ends at {time}": "{time} 結束",
+ "Ended at {time}": "已於 {time} 結束"
 }

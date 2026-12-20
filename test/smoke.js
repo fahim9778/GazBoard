@@ -18212,6 +18212,45 @@ module.exports.run = async (win, app) => {
     `camera unmoved: ${present.infiniteStill}, page buttons hidden: ${present.infiniteNoPageButtons}`);
 
   /* ---- the class timer ---- */
+  /* ---- the class timer says when it ends, by the wall clock ---- */
+  {
+    const ends = await js(`
+      const a = window.app, t = a.timer, r = {};
+      const { formatTimeOfDay } = await import('app://board/js/ui/timer.js');
+      let T = 5000; const wall0 = new Date(2026, 11, 20, 20, 25, 30).getTime();
+      const realNow = t.now, realWall = t.wallNow, realChime = t.chime;
+      t.now = () => T; t.wallNow = () => wall0 + (T - 5000); t.chime = () => {};
+      const line = () => document.querySelector('#classTimer .ct-ends')?.textContent ?? null;
+      a.command('timer.open');
+      t.start(10);                                   // 8:25:30 PM + 10 min
+      r.running = line();
+      r.want = 'Ends at ' + formatTimeOfDay(wall0 + 600000, 'en');
+      T += 60000; t.addMinute(); t.tick(); r.afterPlus = line(); r.wantPlus = 'Ends at ' + formatTimeOfDay(wall0 + 660000, 'en');
+      t.pause(); r.paused = line();
+      T += 120000; t.resume(); t.tick(); r.resumed = line(); r.wantResumed = 'Ends at ' + formatTimeOfDay(wall0 + 780000, 'en');
+      T += 3600000; t.tick(); r.done = line(); r.wantDone = 'Ended at ' + formatTimeOfDay(wall0 + T - 5000, 'en');
+      // the digits and the line sit together, the digits still the big thing
+      t.start(5);
+      const card = document.getElementById('classTimer').getBoundingClientRect();
+      const d = document.querySelector('#classTimer .ct-digits').getBoundingClientRect(), e = document.querySelector('#classTimer .ct-ends').getBoundingClientRect();
+      const ctl = document.querySelector('#classTimer .ct-controls').getBoundingClientRect();
+      r.layout = { below: e.top >= d.bottom - 2, leftAligned: Math.abs(e.left - d.left) < 14, small: e.height < d.height / 2, insideCard: e.bottom <= card.bottom && e.left >= card.left,
+        buttonsLevel: Math.abs((ctl.top + ctl.height / 2) - (d.top + d.height / 2)) < 8, card: [card.top, card.bottom], line: [e.top, e.bottom, e.left], digits: [d.top, d.bottom, d.left], buttons: [ctl.top, ctl.bottom] };
+      r.bn = formatTimeOfDay(wall0, 'bn'); r.en = formatTimeOfDay(wall0, 'en');
+      t.close(); t.now = realNow; t.wallNow = realWall; t.chime = realChime;
+      return r;`);
+    check('the timer shows when it ends by the wall clock, e.g. "Ends at 8:35 PM"',
+      ends.running === ends.want && /8:35/.test(ends.want) && /PM/i.test(ends.want), JSON.stringify(ends));
+    check('one more minute moves the end time, a pause says Paused, carrying on gives the new end time',
+      ends.afterPlus === ends.wantPlus && ends.paused === 'Paused' && ends.resumed === ends.wantResumed, JSON.stringify(ends));
+    check('when time is up it says when it ended',
+      ends.done === ends.wantDone, JSON.stringify(ends));
+    check('the end time is its own line under the digits, inside the card, and the buttons stay level with the digits',
+      ends.layout.below && ends.layout.leftAligned && ends.layout.small && ends.layout.insideCard && ends.layout.buttonsLevel, JSON.stringify(ends.layout));
+    check('the time of day follows the language (Bangla digits in Bangla)',
+      /[০-৯]/.test(ends.bn) && /8:25/.test(ends.en), JSON.stringify({ bn: ends.bn, en: ends.en }));
+  }
+
   const timer = await js(`
     const a = window.app, t = a.timer;
     const { formatClock } = await import('app://board/js/ui/timer.js');

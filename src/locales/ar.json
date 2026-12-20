@@ -1467,5 +1467,7 @@
  "Keep safety copies": "الاحتفاظ بنسخ الأمان",
  "GazBoard can keep a spare copy of every board and its pictures on this computer, outside your boards folder. If a board or a picture is ever damaged - by a cloud drive like Google Drive or OneDrive - you get it back with one click. Your boards and their pictures need about {size} MB. They would be kept in: {dir}": "يمكن لـ GazBoard الاحتفاظ بنسخة احتياطية من كل لوحة وصورها على هذا الكمبيوتر، خارج مجلد اللوحات. إذا تلفت لوحة أو صورة يومًا - بسبب تخزين سحابي مثل Google Drive أو OneDrive - تستعيدها بنقرة واحدة. تحتاج لوحاتك وصورها نحو {size} ميغابايت. ستُحفظ في: {dir}",
  "{n} boards, {m} pictures and media files, {size} MB": "{n} لوحة، {m} صورة وملف وسائط، {size} ميغابايت",
- "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "نسخة احتياطية واحدة من كل لوحة ومن صورها وصفحات PDF والملاحظات الصوتية، محفوظة خارج مجلد اللوحات. اللوحة التالفة تعرض نسختها الاحتياطية في «لوحاتي»؛ والصورة التالفة تُستبدل بنسختها الاحتياطية تلقائيًا."
+ "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "نسخة احتياطية واحدة من كل لوحة ومن صورها وصفحات PDF والملاحظات الصوتية، محفوظة خارج مجلد اللوحات. اللوحة التالفة تعرض نسختها الاحتياطية في «لوحاتي»؛ والصورة التالفة تُستبدل بنسختها الاحتياطية تلقائيًا.",
+ "Ends at {time}": "ينتهي في {time}",
+ "Ended at {time}": "انتهى في {time}"
 }

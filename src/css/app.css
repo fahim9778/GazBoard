@@ -1345,6 +1345,15 @@ body.presenting.show-tools #toolbar { translate: 0 0; opacity: 1; pointer-events
   font-variant-numeric: tabular-nums; letter-spacing: -1px; color: var(--text);
   padding: 2px 4px; border-radius: 8px; cursor: inherit;
 }
+#classTimer .ct-face { display: flex; flex-direction: column; align-items: flex-start; }
+#classTimer .ct-row { display: flex; align-items: center; gap: 8px; }
+/* when it ends, by the wall clock: its own line under the digits, lined up with their left edge */
+#classTimer .ct-ends {
+  font-size: clamp(15px, 2vw, 26px); line-height: 1.15; font-weight: 600; color: var(--text-2);
+  font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0 0 6px 8px;
+}
+#classTimer .ct-ends:empty { display: none; }
+#classTimer.ct-low .ct-ends, #classTimer.ct-done .ct-ends { color: #d13438; }
 #classTimer .ct-controls { display: flex; flex-direction: column; gap: 2px; }
 #classTimer.ct-running .ct-controls, #classTimer.ct-paused .ct-controls, #classTimer.ct-done .ct-controls {
   display: grid; grid-template-columns: repeat(2, 30px);

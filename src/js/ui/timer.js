@@ -12,7 +12,7 @@
 
 import { h } from './popover.js';
 import { icon } from './icons.js';
-import { t } from '../i18n.js';
+import { t, currentLanguage } from '../i18n.js';
 
 export const TIMER_PRESETS = [1, 3, 5, 10];   // minutes
 /** The clock goes red for the last stretch, so the room sees time running out. */
@@ -20,6 +20,12 @@ export const LOW_MS = 30000;
 export const MIN_SCALE = 0.6;
 export const MAX_SCALE = 3;
 const MAX_MS = 24 * 3600000;
+
+/** A time of day the way this language writes it: 8:35 PM, 20:35, রাত ৮:৩৫. */
+export function formatTimeOfDay(ms, lang) {
+  try { return new Date(ms).toLocaleTimeString(lang || undefined, { hour: 'numeric', minute: '2-digit' }); }
+  catch { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+}
 
 /** 4:59, 10:00, 0:07, 1:05:00 - the leading unit is never padded. */
 export function formatClock(ms) {
@@ -80,6 +86,9 @@ export class ClassTimer {
     this.host = host;
     this.now = opts.now || (() => performance.now());
     this.chime = opts.chime || playTimerChime;
+    // the wall clock, for "Ends at 8:35 PM" - the countdown itself never reads it
+    this.wallNow = opts.wallNow || (() => Date.now());
+    this.endedAt = 0;
     this.onPlace = opts.onPlace || null;
     this.state = 'closed';        // closed | idle | running | paused | done
     this.picking = false;         // the list of times is showing
@@ -200,6 +209,7 @@ export class ClassTimer {
     if (this.state !== 'running') return;
     if (this.remaining() <= 0) {
       this.state = 'done';
+      this.endedAt = this.wallNow();
       this.picking = false;
       this.stopTicking();
       try { this.chime(); } catch { /* no sound is no reason to stop */ }
@@ -209,9 +219,24 @@ export class ClassTimer {
     this.renderDigits();
   }
 
+  /**
+   * The line under the digits: when the countdown will end, by the clock on the wall - what a room
+   * sitting an exam actually wants to know. Paused, there is no end time yet; once over, it says
+   * when it ended.
+   */
+  endsText() {
+    const lang = currentLanguage();
+    if (this.state === 'running') return t('Ends at {time}', { time: formatTimeOfDay(this.wallNow() + this.remaining(), lang) });
+    if (this.state === 'paused') return t('Paused');
+    if (this.state === 'done' && this.endedAt) return t('Ended at {time}', { time: formatTimeOfDay(this.endedAt, lang) });
+    return '';
+  }
+
   renderDigits() {
     if (!this.el) return;
     for (const d of this.el.querySelectorAll('.ct-digits, .ct-now-digits')) d.textContent = formatClock(this.remaining());
+    const ends = this.el.querySelector('.ct-ends');
+    if (ends) { const text = this.endsText(); if (ends.textContent !== text) ends.textContent = text; }
     this.el.classList.toggle('ct-low', this.low);
   }
 
@@ -307,7 +332,10 @@ export class ClassTimer {
       if (this.state === 'running') this.pause();
       else if (this.state === 'paused') this.resume();
     });
-    el.appendChild(digits);
+    // the digits and their buttons share a row, so the buttons sit level with the digits; the end
+    // time goes on its own line underneath
+    const row = h('div', { class: 'ct-row' }, digits);
+    el.appendChild(h('div', { class: 'ct-face' }, row, h('span', { class: 'ct-ends' }, this.endsText())));
     const controls = h('div', { class: 'ct-controls' });
     if (this.state === 'running') controls.appendChild(btn(t('Pause'), 'pause', () => this.pause(), 'ct-pause'));
     if (this.state === 'paused') controls.appendChild(btn(t('Carry on'), 'play', () => this.resume(), 'ct-resume'));
@@ -315,7 +343,7 @@ export class ClassTimer {
     controls.appendChild(btn(t('Choose another time — this one keeps running until you pick'), 'timer',
       () => this.chooseAnother(), 'ct-reset'));
     controls.appendChild(close);
-    el.appendChild(controls);
+    row.appendChild(controls);
     el.appendChild(grip);
     this.renderDigits();
     this.place();
