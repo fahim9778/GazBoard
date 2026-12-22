@@ -60,6 +60,7 @@
     "files": [
       "main.js",
       "storage-location.js",
+      "instance.js",
       "preload.js",
       "soffice.js",
       "msoffice.js",

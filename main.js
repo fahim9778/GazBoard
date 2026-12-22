@@ -8,6 +8,7 @@ const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const crypto = require('node:crypto');
 const StorageLocation = require('./storage-location.js');
+const Instance = require('./instance.js');
 
 const SRC = path.join(__dirname, 'src');
 const isDev = process.argv.includes('--dev');
@@ -2304,7 +2305,9 @@ function ipc() {
 /* ------------------------------------------------------------------ */
 // One window owns the app; a second launch (or a double-clicked .gazboard
 // file) hands its argument to the running instance instead.
-const singleInstance = process.argv.includes('--smoke') ? true : app.requestSingleInstanceLock();
+// the token lets the copy already running answer this one (instance.js): no answer means it is stuck
+const handoverToken = Instance.newToken();
+const singleInstance = process.argv.includes('--smoke') ? true : app.requestSingleInstanceLock({ token: handoverToken });
 
 async function prepareConfiguredStorage() {
   if (!storedStorageLocation) return;
@@ -2389,20 +2392,60 @@ function writeStartupTimes(extra = {}) {
   fsp.writeFile(path.join(app.getPath('userData'), 'startup-time.txt'), lines.join('\n') + '\n').catch(() => {});
 }
 
-if (!singleInstance) {
-  app.quit();
-} else {
-  app.on('second-instance', (_e, argv) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-    openBoardPath(boardFileFromArgv(argv));
+/*
+ * Another GazBoard holds the lock. Normally it answers at once and brings its own window forward, and
+ * this one simply closes. If it does not answer, it is stuck (frozen, half-way through closing, left
+ * behind by a laptop that slept on it): say so, and offer to close it and open GazBoard properly,
+ * instead of closing silently and leaving the person with nothing on screen.
+ */
+async function whenAnotherIsRunning() {
+  const dir = app.getPath('userData');
+  if (await Instance.waitForAck(dir, handoverToken, 4000)) { app.quit(); return; }
+  const id = Instance.readIdentity(dir);
+  if (process.argv.includes('--after-stuck') || !id || !Instance.isAlive(id.pid)) {
+    // the lock is held by something that is not a GazBoard we can see: nothing safe to close
+    await dialog.showMessageBox({ type: 'warning', title: 'GazBoard', message: 'GazBoard is already running but is not answering.',
+      detail: 'Restart the computer, or close GazBoard in Task Manager, then open it again.', buttons: ['OK'] });
+    app.quit(); return;
+  }
+  const r = await dialog.showMessageBox({
+    type: 'warning', title: 'GazBoard', message: 'An earlier GazBoard is stuck and not responding.',
+    detail: 'It may have been left running when the computer went to sleep. Close it and open GazBoard again? Anything it had not saved yet may be lost.',
+    buttons: ['Close it and open GazBoard', 'Cancel'], defaultId: 0, cancelId: 1
   });
+  if (r.response !== 0) { app.quit(); return; }
+  await Instance.endStuck(id.pid);
+  app.relaunch({ args: process.argv.slice(1).concat('--after-stuck') });
+  app.exit(0);
+}
+
+let quitting = false, relaunchAsked = false;
+/** A second start was handed to this copy: answer it, then show a window - or a fresh GazBoard if this one is closing. */
+function onSecondInstance(argv, additionalData) {
+  Instance.acknowledge(app.getPath('userData'), additionalData && additionalData.token);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  } else if (quitting) {
+    // closing already: start again once this copy has gone, rather than leave the double-click unanswered
+    if (!relaunchAsked) { relaunchAsked = true; app.relaunch(); }
+    return;
+  } else if (app.isReady()) {
+    createWindow();
+  }
+  openBoardPath(boardFileFromArgv(argv));
+}
+
+if (!singleInstance) {
+  app.whenReady().then(() => whenAnotherIsRunning()).catch(() => app.quit());
+} else {
+  app.on('second-instance', (_e, argv, _cwd, additionalData) => onSecondInstance(argv, additionalData));
 
   app.on('open-file', (e, filePath) => { e.preventDefault(); openBoardPath(filePath); });   // macOS
 
   app.whenReady().then(async () => {
+    Instance.writeIdentity(app.getPath('userData'));
     scheduleSafetyCatchUp();
     startupMark('Electron ready');
     registerProtocol();
@@ -2426,6 +2469,7 @@ if (!singleInstance) {
  */
 let flushed = false;
 app.on('before-quit', (e) => {
+  quitting = true;
   if (flushed || !mainWindow || mainWindow.isDestroyed()) return;
   e.preventDefault();
   const finish = () => { if (flushed) return; flushed = true; app.quit(); };
@@ -2437,6 +2481,13 @@ app.on('before-quit', (e) => {
 // A listening socket must not outlive the window that opened it, and pairings
 // made "just for now" are forgotten here rather than lingering until a crash.
 app.on('will-quit', () => {
+  quitting = true;
+  /*
+   * Closing always finishes. If something keeps the app from ending - a file a cloud drive will not
+   * hand over, a stuck helper - it is ended anyway a few seconds later, so no invisible GazBoard is
+   * left behind to swallow the next double-click.
+   */
+  if (!process.argv.includes('--smoke')) setTimeout(() => app.exit(0), 6000);
   // an update the person chose to install "when I close GazBoard" goes in now
   if (updaterInstance) { try { updaterInstance.onQuit(); } catch { /* the old version stays */ } }
   declineAllPending();

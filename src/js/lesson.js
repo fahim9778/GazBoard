@@ -235,16 +235,38 @@ export class LessonRecorder {
       error: (e) => { a.failed = e; }
     });
     a.encoder.configure({ codec: codec === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: sr, numberOfChannels: 1, bitrate: VOICE_BITRATE });
-    tap.port.onmessage = (e) => {
-      const m = e.data || {};
-      if (m.flushed) { a.onFlushed?.(); return; }
-      if (!m.samples || a.failed || a.encoder.state !== 'configured') return;
-      const data = m.samples;
+    const put = (data) => {
       const ad = new AudioData({ format: 'f32', sampleRate: sr, numberOfFrames: data.length, numberOfChannels: 1,
         timestamp: Math.round((a.frames / sr) * 1e6), data });
       a.frames += data.length;
       try { a.encoder.encode(ad); } catch (err) { a.failed = err; }
       ad.close();
+    };
+    /*
+     * The voice keeps to the lesson's clock. A busy computer (a video call, other programs) can
+     * starve the audio thread, and sound that never arrived would otherwise just be missing: every
+     * word after it would play early against the board, more so the longer the lesson. So a gap
+     * between where the sound has got to and where the lesson has got to is filled with silence.
+     */
+    a.catchUp = (upToMs) => {
+      if (a.failed || a.encoder.state !== 'configured') return;
+      // never past the end of the lesson: the clock keeps running while the last sound is handed over
+      if (a.endMs != null) upToMs = Math.min(upToMs, a.endMs);
+      let gap = Math.round((upToMs / 1000) * sr) - a.frames;
+      if (gap < Math.round(sr * 0.08)) return;
+      gap = Math.min(gap, sr * 600);
+      a.padded = (a.padded || 0) + gap;
+      for (const step = Math.round(sr / 10); gap > 0; gap -= step) put(new Float32Array(Math.min(step, gap)));
+    };
+    a.live = false;   // sound from before the lesson starts is not the lesson's
+    tap.port.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.flushed) { a.onFlushed?.(); return; }
+      if (!m.samples || !a.live || a.failed || a.encoder.state !== 'configured') return;
+      const data = m.samples;
+      // where this piece should start: the lesson's time now, less the piece's own length
+      a.catchUp(this.now() - (data.length / sr) * 1000);
+      put(data);
     };
     return a;
   }
@@ -260,6 +282,7 @@ export class LessonRecorder {
     };
     this.t0 = performance.now();
     this.pausedTotal = 0;
+    if (this.audio) this.audio.live = true;
     this.pausedAt = null;
     this.curWet = null; this.wetSamples = null;
     this.lastLaser = performance.now();
@@ -377,6 +400,8 @@ export class LessonRecorder {
       await Promise.race([new Promise((r) => { a.onFlushed = r; a.tap.port.postMessage({ flush: true }); }), sleep(600)]);
       // the last message may still be on its way to this thread
       await sleep(20);
+      // and the voice runs to the end of the lesson, however much of it the computer dropped
+      a.catchUp?.(a.endMs != null ? a.endMs : this.now());
       if (a.encoder.state === 'configured') await a.encoder.flush();
     } catch (e) { a.failed = a.failed || e; }
     try { a.encoder.close(); } catch { /* closed */ }
@@ -400,6 +425,7 @@ export class LessonRecorder {
     this.app.syncUI?.();
     if (o.why === 'board') this.app.toast(t('Recording stopped: another board was opened'), 'help', 4000);
     if (o.why === 'long') this.app.toast(t('Recording stopped after {hours} hours', { hours: Math.round((this.limitMs || lessonMaxMs()) / 3600000) }), 'help', 5000);
+    if (this.audio) this.audio.endMs = duration;
     const voice = await this.closeTap();
     const lesson = { ...this.lesson, duration, format: this.format, voice };
     this.lesson = null;

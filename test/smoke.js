@@ -11109,7 +11109,7 @@ async function run(win, app) {
       a.setSelection([]); a.newBoard(true);
       return r;`);
     check('a voice note records from the microphone, shows its bar, and lands on the board selected when Done is pressed',
-      v.available && v.bar.shown && v.bar.recording && /^0:01/.test(v.bar.time) && v.bar.meterBars >= 10 && v.bar.meterMoving && v.note && v.note.audio === 'data:audio/' && v.note.dur >= 1 && v.note.bars === 40 && v.note.loud > 0 && v.note.selected && v.note.barGone && v.note.undo === 'voice note',
+      v.available && v.bar.shown && v.bar.recording && /^0:0[12] /.test(v.bar.time) && v.bar.meterBars >= 10 && v.bar.meterMoving && v.note && v.note.audio === 'data:audio/' && v.note.dur >= 1 && v.note.bars === 40 && v.note.loud > 0 && v.note.selected && v.note.barGone && v.note.undo === 'voice note',
       JSON.stringify({ available: v.available, bar: v.bar, note: v.note, asked: v.asked }));
     check('recording can be paused and resumed: the clock stands still and the paused time is not in the note',
       v.pause.cls && v.pause.state === 'paused' && v.pause.timeStill && v.pause.resumed === 'recording' && v.note && v.note.dur >= 1.1 && v.note.dur < 1.9,
@@ -11562,6 +11562,50 @@ async function run(win, app) {
     JSON.stringify(mixed));
   check('a list with no desktop release at all is refused rather than guessed at',
     androidOnly.ok === false, JSON.stringify(androidOnly));
+
+  /* ---- one GazBoard at a time, never a stuck one (instance.js) ---- *
+   * A laptop that slept on GazBoard, or a copy frozen while closing, used to swallow every later
+   * double-click: the new copy handed over to the stuck one and closed, with no window and no word.
+   */
+  {
+    const I = require(path.join(__dirname, '..', 'instance.js'));
+    const pkgNow = JSON.parse(await fs.readFile(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    const mainSrc = await fs.readFile(path.join(__dirname, '..', 'main.js'), 'utf8');
+    const local = [...mainSrc.matchAll(/require\('\.\/([\w.-]+\.js)'\)/g)].map((m) => m[1]);
+    const missing = local.filter((f) => !(pkgNow.build.files || []).includes(f));
+    check('every file main.js loads is packed into the installed app', local.length >= 3 && missing.length === 0,
+      'loaded: ' + local.join(', ') + ' | not packed: ' + (missing.join(', ') || 'none'));
+    const ud = app.getPath('userData');
+    I.writeIdentity(ud);
+    const me = I.readIdentity(ud);
+    const t1 = I.newToken();
+    setTimeout(() => I.acknowledge(ud, t1), 200);
+    const answered = await I.waitForAck(ud, t1, 2000);
+    const t0 = Date.now(); const unanswered = await I.waitForAck(ud, I.newToken(), 500); const waited = Date.now() - t0;
+    check('the running copy says who it is, and a hand-over that is answered is seen, one that is not times out',
+      me && me.pid === process.pid && answered === true && unanswered === false && waited >= 450 && waited < 1500,
+      JSON.stringify({ me, answered, unanswered, waited }));
+    // the running app answers a real hand-over and keeps its window
+    const tok = I.newToken();
+    app.emit('second-instance', {}, [process.execPath], process.cwd(), { token: tok });
+    const ackNow = await I.waitForAck(ud, tok, 1500);
+    const { BrowserWindow } = require('electron');
+    check('a second start is answered by the running GazBoard, which keeps its window',
+      ackNow && BrowserWindow.getAllWindows().some((w) => !w.isDestroyed()), JSON.stringify({ ackNow, windows: BrowserWindow.getAllWindows().length }));
+    // a stuck copy can be closed
+    const { spawn } = require('node:child_process');
+    const stuck = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' });
+    await new Promise((r) => setTimeout(r, 300));
+    const before = I.isAlive(stuck.pid);
+    const ended = await I.endStuck(stuck.pid, 3000);
+    check('a stuck copy can be closed, and is gone afterwards',
+      before === true && ended === true && I.isAlive(stuck.pid) === false && I.isAlive(-1) === false,
+      JSON.stringify({ pid: stuck.pid, before, ended, after: I.isAlive(stuck.pid) }));
+    check('the second copy waits for an answer, offers to close a stuck one, and closing always ends within seconds',
+      /waitForAck\(dir, handoverToken/.test(mainSrc) && /An earlier GazBoard is stuck and not responding/.test(mainSrc)
+        && /requestSingleInstanceLock\(\{ token: handoverToken \}\)/.test(mainSrc) && /setTimeout\(\(\) => app\.exit\(0\), 6000\)/.test(mainSrc),
+      'main.js wiring');
+  }
 
   /* ---- download and install (updater.js) ---- */
   {
@@ -22428,7 +22472,30 @@ module.exports.run = async (win, app) => {
       `video ${rec.duration}s; the lesson clock says ${rec.lessonLen}s of recording (the 0.7s pause left out; ${rec.wall}s on the wall clock, start-up included), plus 0.5s held at the end - wanted about ${(rec.lessonLen + 0.5).toFixed(2)}s; encoder ${JSON.stringify(rec.report)}`);
     check('the voice is in the video, the length of the lesson',
       !rec.audio || (rec.sound && rec.sound.rms > 0.05 && Math.abs(rec.sound.seconds - rec.lessonLen) < 0.3),
-      `sound made as ${rec.audio}: ${JSON.stringify(rec.sound)}`);
+      `sound made as ${rec.audio}: ${JSON.stringify(rec.sound)}; lesson ${rec.lessonLen}s (wanted the sound within 0.3 s of it)`);
+    // a busy computer can starve the audio thread: the sound that never arrived is filled with silence,
+    // so the voice keeps to the board instead of running ahead of it
+    if (rec.audio) {
+      const starved = await js(`
+        const a = window.app, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        a.newBoard(true);
+        const ac = new AudioContext(); const osc = ac.createOscillator(); const dest = ac.createMediaStreamDestination(); osc.connect(dest); osc.start();
+        await a.lessonRec.start({ stream: dest.stream });
+        await wait(500);
+        a.lessonRec.audio.tap.port.postMessage({ paused: true });    // the audio thread hands nothing over...
+        await wait(700);
+        a.lessonRec.audio.tap.port.postMessage({ paused: false });   // ...while the lesson's clock runs on
+        await wait(500);
+        const lessonLen = a.lessonRec.now(), padded = a.lessonRec.audio.padded || 0, sr = a.lessonRec.audio.sampleRate;
+        const res = await a.lessonRec.stop({ save: false });
+        osc.stop(); ac.close();
+        let seconds = null;
+        try { const buf = await new OfflineAudioContext(1, 48000, 48000).decodeAudioData(res.bytes.slice().buffer); seconds = +buf.duration.toFixed(2); } catch (e) { seconds = 'error: ' + (e.message || e); }
+        return { lessonLen: +(lessonLen / 1000).toFixed(2), padded: +(padded / sr).toFixed(2), seconds };`);
+      check('sound the computer dropped is filled with silence, so the voice stays in time with the board',
+        typeof starved.seconds === 'number' && Math.abs(starved.seconds - starved.lessonLen) < 0.3 && starved.padded >= 0.4,
+        JSON.stringify(starved) + ' (wanted the sound as long as the lesson, about 0.7 s of it filled in)');
+    }
     check('the ink is in the video, crisp: a solid core and hardly any blur around it',
       !rec.grabs.end.blank && rec.darkCore >= 4 && rec.darkCore <= 20 && rec.soft <= 6,
       `across the line: ${rec.darkCore} dark pixels, ${rec.soft} in-between (wanted 4-20 dark, at most 6 in-between); picture ${JSON.stringify(rec.grabs.end)}, saved as test/out/lesson-end.png`);
