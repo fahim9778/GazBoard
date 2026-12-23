@@ -136,6 +136,9 @@ function classifyClosed(loop, diag) {
   // a box drawn on a slant
   const tilted = minAreaRect(loop);
   if (tilted && Math.abs(tilted.rotation) > 0.1) cands.push({ kind: 'rect', b: tilted, bias: 1.08 });
+  // four corners: a diamond on a slant, or a parallelogram
+  const quad = n === 4 ? quadReading(loop, diag) : null;
+  for (const c of quad?.cands || []) cands.push({ ...c, bias: 1.04 });
   if (n >= 5) {
     // These two do not fill their box - a pentagon stands on a point-down
     // base well above the bottom edge, a hexagon's flat top and bottom sit
@@ -157,6 +160,17 @@ function classifyClosed(loop, diag) {
     if (!best || c.score < best.score) best = c;
   }
   if (!best || best.fit >= MAX_FIT_ERROR) return null;
+  /*
+   * A four-sided shape that none of the four-sided shapes really fits - a
+   * trapezium, a kite, a box with one side drawn crooked on purpose - stays
+   * as ink. Straightening it into the nearest rectangle would put a different
+   * shape on the board from the one that was drawn, which is worse than
+   * leaving it alone.
+   */
+  if (QUADS.has(best.kind) && quad?.irregular) return null;
+  // four plain corners and a loose fit to a circle: that was a four-sided shape, not a circle
+  if (best.kind === 'ellipse' && quad?.irregular && best.fit > 0.025) return null;
+  if (QUADS.has(best.kind) && best.fit > 0.028) return null;
 
   let { x, y, w, h } = best.b;
   let kind = best.kind;
@@ -170,22 +184,84 @@ function classifyClosed(loop, diag) {
   }
   const out = { kind, x, y, w, h, fit: best.fit, confidence: 1 - 0.35 * best.fit / MAX_FIT_ERROR };
   if (rotation) out.rotation = rotation;
+  if (kind === 'parallelogram') out.skew = best.b.skew;
   if (kind === 'rect') out.square = w === h;
   return out;
 }
 
-function cornerCount(loop, diag) {
+const QUADS = new Set(['rect', 'diamond', 'parallelogram']);
+
+/*
+ * Four corners, read straight off the ink, and what they make.
+ *
+ * Both pairs of opposite sides parallel: a parallelogram - unless the corners
+ * are square (the rectangles above cover that) or all four sides match, which
+ * makes a diamond, turned to however it was drawn. Only one pair parallel, or
+ * none: a trapezium or a kite, which straightening leaves as ink.
+ */
+const DEG = Math.PI / 180;
+function quadReading(loop, diag) {
+  const c = corners(loop, diag);
+  if (c.length !== 4) return null;
+  const [A, B, C, D] = c;
+  const sub = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
+  const len = (v) => Math.hypot(v.x, v.y);
+  // angle between two directions, ignoring which way along the line they point
+  const apart = (v, w) => { const a = Math.abs(Math.atan2(v.y, v.x) - Math.atan2(w.y, w.x)) % Math.PI; return Math.min(a, Math.PI - a); };
+  const ab = sub(B, A), dc = sub(C, D), ad = sub(D, A), bc = sub(C, B);
+  const p1 = apart(ab, dc), p2 = apart(ad, bc);
+  // clearly not parallel: a trapezium or a kite. In between: a box drawn
+  // carelessly, which the rectangles above are welcome to
+  if (p1 > 18 * DEG || p2 > 18 * DEG) return { irregular: true };
+  if (p1 > 12 * DEG || p2 > 12 * DEG) return null;
+  let u = { x: (ab.x + dc.x) / 2, y: (ab.y + dc.y) / 2 };
+  let v = { x: (ad.x + bc.x) / 2, y: (ad.y + bc.y) / 2 };
+  const corner = apart(u, v);                        // 90° for a rectangle
+  if (Math.abs(corner - Math.PI / 2) < 12 * DEG) return { square: true };
+  const cx = (A.x + B.x + C.x + D.x) / 4, cy = (A.y + B.y + C.y + D.y) / 4;
+  const out = [];
+
+  if (Math.abs(len(u) / len(v) - 1) < 0.1) {
+    // a rhombus: its diagonals are the diamond's width and height
+    let d1 = { x: u.x + v.x, y: u.y + v.y }, d2 = { x: u.x - v.x, y: u.y - v.y };
+    let a = Math.atan2(d1.y, d1.x);
+    // keep the turn between -45° and 45°, swapping width and height to do it
+    while (a > Math.PI / 2) a -= Math.PI;
+    while (a <= -Math.PI / 2) a += Math.PI;
+    let w = len(d1), h = len(d2);
+    if (a > Math.PI / 4) { a -= Math.PI / 2; [w, h] = [h, w]; } else if (a < -Math.PI / 4) { a += Math.PI / 2; [w, h] = [h, w]; }
+    // upright, it is the diamond already tried; either way it is a diamond, not a parallelogram
+    if (Math.abs(a) > 5 * DEG) out.push({ kind: 'diamond', b: { x: cx - w / 2, y: cy - h / 2, w, h, rotation: a } });
+    return { cands: out };
+  }
+
+  // as a parallelogram: the side nearer level runs along the top
+  if (Math.abs(Math.sin(Math.atan2(v.y, v.x))) < Math.abs(Math.sin(Math.atan2(u.y, u.x)))) [u, v] = [v, u];
+  if (u.x < 0) u = { x: -u.x, y: -u.y };
+  const rot = Math.atan2(u.y, u.x);
+  const co = Math.cos(-rot), si = Math.sin(-rot);
+  let vx = v.x * co - v.y * si, vy = v.x * si + v.y * co;
+  if (vy < 0) { vx = -vx; vy = -vy; }
+  const L = len(u), w = L + Math.abs(vx), h = vy;
+  // the top edge starts dx to the right of the bottom one: skew = dx / w
+  const rotation = Math.abs(rot) < 4 * DEG ? 0 : rot;
+  out.push({ kind: 'parallelogram', b: { x: cx - w / 2, y: cy - h / 2, w, h, rotation, skew: -vx / w } });
+  return { cands: out };
+}
+
+function corners(loop, diag) {
   const tol = Math.max(diag * 0.045, 3);
   let poly = simplify(loop, tol);
   if (poly.length > 2 && dist(poly[0], poly[poly.length - 1]) < tol) poly = poly.slice(0, -1);
-  let n = 0;
+  const out = [];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[(i - 1 + poly.length) % poly.length], b = poly[i], d = poly[(i + 1) % poly.length];
     if (dist(a, b) < diag * 0.06 || dist(b, d) < diag * 0.06) continue;
-    if (angleAt(a, b, d) < 2.5) n++;
+    if (angleAt(a, b, d) < 2.5) out.push(b);
   }
-  return n;
+  return out;
 }
+const cornerCount = (loop, diag) => corners(loop, diag).length;
 
 /** The smallest box around the loop at any angle: a slanted rectangle's own frame. */
 function minAreaRect(loop) {
@@ -217,6 +293,15 @@ function minAreaRect(loop) {
  *  point measured against it. A stroke that does not sit on its own supposed
  *  shape is left as ink.
  * ------------------------------------------------------------------ */
+
+/** The four corners of a parallelogram leaning by skew (a fraction of its width; + leans right). */
+export function parallelogramCorners(x, y, w, h, skew = 0.25) {
+  const o = skew * w;
+  return [
+    { x: x + Math.max(o, 0), y }, { x: x + w + Math.min(o, 0), y },
+    { x: x + w - Math.max(o, 0), y: y + h }, { x: x - Math.min(o, 0), y: y + h }
+  ];
+}
 
 function outlineOf(kind, b) {
   const { x, y, w, h } = b;
@@ -250,6 +335,7 @@ function outlineOf(kind, b) {
     case 'triangle': return dense([{ x: cx, y }, { x: x + w, y: y + h }, { x, y: y + h }]);
     case 'rightTriangle': return dense([{ x, y }, { x, y: y + h }, { x: x + w, y: y + h }]);
     case 'diamond': return dense([{ x: cx, y }, { x: x + w, y: cy }, { x: cx, y: y + h }, { x, y: cy }]);
+    case 'parallelogram': return dense(parallelogramCorners(x, y, w, h, b.skew));
     case 'pentagon': return dense(poly(5, -Math.PI / 2));
     case 'hexagon': return dense(poly(6, 0));
     default: return dense([{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]);

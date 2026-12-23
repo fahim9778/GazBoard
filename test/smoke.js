@@ -107,7 +107,7 @@ async function run(win, app) {
     });
     const R = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 120 }, { x: 0, y: 120 }];
     const turn = (V, a) => V.map((p) => ({ x: 300 + (p.x - 100) * Math.cos(a) - (p.y - 60) * Math.sin(a), y: 300 + (p.x - 100) * Math.sin(a) + (p.y - 60) * Math.cos(a) }));
-    const k = (pts) => { const r = recognize(pts); return r ? { kind: r.kind, rot: +(r.rotation || 0).toFixed(2), w: Math.round(r.w), h: Math.round(r.h) } : null; };
+    const k = (pts) => { const r = recognize(pts); return r ? { kind: r.kind, rot: +(r.rotation || 0).toFixed(2), w: Math.round(r.w), h: Math.round(r.h), skew: r.skew === undefined ? undefined : +r.skew.toFixed(2) } : null; };
 
     // many lumpy circles: how many come out as something with corners?
     const circleKinds = {};
@@ -125,7 +125,24 @@ async function run(win, app) {
       triDown: k(walk([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 100, y: 160 }])),
       rightTri: k(walk([{ x: 0, y: 0 }, { x: 0, y: 150 }, { x: 200, y: 150 }])),
       hexagon: k(walk(Array.from({ length: 6 }, (_, i) => ({ x: 100 + 100 * Math.cos(i * Math.PI / 3), y: 100 + 90 * Math.sin(i * Math.PI / 3) })), 1, 2)),
-      U: k(walk([{ x: 0, y: 0 }, { x: 0, y: 200 }, { x: 150, y: 200 }, { x: 150, y: 0 }], 0.75))
+      U: k(walk([{ x: 0, y: 0 }, { x: 0, y: 200 }, { x: 150, y: 200 }, { x: 150, y: 0 }], 0.75)),
+      parallelogram: k(walk([{ x: 60, y: 0 }, { x: 260, y: 0 }, { x: 200, y: 120 }, { x: 0, y: 120 }])),
+      leftLean: k(walk([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 260, y: 120 }, { x: 60, y: 120 }])),
+      slantRhombus: k(walk([{ x: 100, y: 0 }, { x: 200, y: 150 }, { x: 100, y: 300 }, { x: 0, y: 150 }].map((p) => ({
+        x: 150 + (p.x - 100) * Math.cos(0.5) - (p.y - 150) * Math.sin(0.5), y: 150 + (p.x - 100) * Math.sin(0.5) + (p.y - 150) * Math.cos(0.5) })))),
+      rhombus: k(walk([{ x: 100, y: 0 }, { x: 200, y: 150 }, { x: 100, y: 300 }, { x: 0, y: 150 }])),
+      trapezium: k(walk([{ x: 50, y: 0 }, { x: 150, y: 0 }, { x: 200, y: 120 }, { x: 0, y: 120 }])),
+      kite: k(walk([{ x: 100, y: 0 }, { x: 200, y: 70 }, { x: 100, y: 260 }, { x: 0, y: 70 }])),
+      // many sloppy boxes: none may lean into a parallelogram or turn into a diamond
+      boxKinds: (() => {
+        const t = {};
+        for (let i = 0; i < 150; i++) {
+          const w = 80 + rnd() * 200, h = 60 + rnd() * 150;
+          const r = recognize(walk([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }].map((p) => jit(p, 14)), 0.9 + rnd() * 0.3, 5));
+          const kk = r ? r.kind : 'nothing'; t[kk] = (t[kk] || 0) + 1;
+        }
+        return t;
+      })()
     };
   `);
   const kindOf = (r) => JSON.stringify(r);
@@ -141,6 +158,39 @@ async function run(win, app) {
   check('a right-angled triangle keeps its right angle', sloppy.rightTri?.kind === 'rightTriangle', kindOf(sloppy.rightTri));
   check('a drawn hexagon is still a hexagon', sloppy.hexagon?.kind === 'hexagon', kindOf(sloppy.hexagon));
   check('a U is not closed into a box', sloppy.U === null || sloppy.U.kind === 'line', kindOf(sloppy.U));
+  check('a parallelogram is a parallelogram, leaning the way it was drawn',
+    sloppy.parallelogram?.kind === 'parallelogram' && sloppy.parallelogram.skew > 0.2 && sloppy.leftLean?.kind === 'parallelogram' && sloppy.leftLean.skew < -0.2,
+    `right lean ${kindOf(sloppy.parallelogram)}, left lean ${kindOf(sloppy.leftLean)}`);
+  check('a diamond drawn on a slant stays a slanted diamond', sloppy.slantRhombus?.kind === 'diamond' && Math.abs(sloppy.slantRhombus.rot) > 0.2, kindOf(sloppy.slantRhombus));
+  check('an upright diamond stays upright', sloppy.rhombus?.kind === 'diamond' && sloppy.rhombus.rot === 0, kindOf(sloppy.rhombus));
+  check('a trapezium and a kite stay as ink rather than turning into a box',
+    sloppy.trapezium === null && sloppy.kite === null, `trapezium ${kindOf(sloppy.trapezium)}, kite ${kindOf(sloppy.kite)}`);
+  const para = await js(`
+    const a = window.app;
+    const { buildSvg } = await import('app://board/js/export.js');
+    const { hitObject } = await import('app://board/js/core/hit.js');
+    a.store.clear();
+    const o = { id: 'para-test', type: 'shape', kind: 'parallelogram', x: 0, y: 0, w: 200, h: 100, skew: 0.3, rotation: 0,
+      stroke: '#201f1e', fill: 'none', lineWidth: 4 };
+    a.store.add(o, 'test');
+    const rt = { id: 'rt-test', type: 'shape', kind: 'rightTriangle', x: 300, y: 0, w: 100, h: 100, rotation: 0, stroke: '#201f1e', fill: 'none', lineWidth: 4 };
+    a.store.add(rt, 'test');
+    const svg = buildSvg(a, { x: -10, y: -10, w: 420, h: 120 });
+    const r = {
+      svgPara: /<polygon points="60,0 200,0 140,100 0,100"/.test(svg),
+      svgRight: /<polygon points="300,0 300,100 400,100"/.test(svg),
+      // on the slanted left edge, and on the empty corner a rectangle would have had
+      onEdge: hitObject(o, { x: 30, y: 50 }, 4), inCorner: hitObject(o, { x: 4, y: 4 }, 4)
+    };
+    a.store.clear();
+    return r;
+  `);
+  check('a parallelogram exports as its own four corners, and a right triangle as a triangle',
+    para.svgPara && para.svgRight, JSON.stringify(para));
+  check('a parallelogram is picked up by its slanted edge, not by the empty corner',
+    para.onEdge && !para.inCorner, JSON.stringify(para));
+  check('150 sloppy boxes: none becomes a parallelogram or a diamond',
+    !sloppy.boxKinds.parallelogram && !sloppy.boxKinds.diamond, JSON.stringify(sloppy.boxKinds));
 
   /* ---- notes, text, shapes, table ---- */
   await js(`

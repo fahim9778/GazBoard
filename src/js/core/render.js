@@ -5,6 +5,7 @@ import { pageRects as worldPageRects, pageIndexForBoxIn } from './pages.js';
 import { hexToRgba, readableText, wrapText, fitFontSize, clamp } from './util.js';
 import { inkPath, inkRuns, strokeWeight, hasPressureVariation } from './ink.js';
 import { drawGraph } from './graph.js';
+import { parallelogramCorners } from './recognize.js';
 import { objectRuns, layoutRich, fitRichSize, drawRichLines, needsRich, watchChips } from './richtext.js';
 import { mathEntry, hasMaths } from './maths.js';
 import { drawConnector } from './connectors.js';
@@ -701,7 +702,7 @@ function drawNeon(ctx, o, path, pts) {
 /* =================================================================== *
  *  Shapes
  * =================================================================== */
-export function shapePath(ctx, kind, x, y, w, h) {
+export function shapePath(ctx, kind, x, y, w, h, skew) {
   const cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
   ctx.beginPath();
   switch (kind) {
@@ -717,6 +718,12 @@ export function shapePath(ctx, kind, x, y, w, h) {
     case 'triangle': ctx.moveTo(cx, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); break;
     case 'rightTriangle': ctx.moveTo(x, y); ctx.lineTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.closePath(); break;
     case 'diamond': ctx.moveTo(cx, y); ctx.lineTo(x + w, cy); ctx.lineTo(cx, y + h); ctx.lineTo(x, cy); ctx.closePath(); break;
+    case 'parallelogram': {
+      // only ever made by straightening ink: it is not in the shape tray
+      const c = parallelogramCorners(x, y, w, h, skew ?? 0.25);
+      ctx.moveTo(c[0].x, c[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(c[i].x, c[i].y); ctx.closePath();
+      break;
+    }
     case 'pentagon': polygon(ctx, cx, cy, rx, ry, 5, -Math.PI / 2); break;
     case 'hexagon': polygon(ctx, cx, cy, rx, ry, 6, 0); break;
     case 'octagon': polygon(ctx, cx, cy, rx, ry, 8, Math.PI / 8); break;
@@ -834,7 +841,7 @@ export function drawShape(ctx, o, hideText = false) {
   ctx.save();
   if (o.fill && o.fill !== 'none') {
     ctx.fillStyle = o.fill;
-    shapePath(ctx, o.kind, x, y, w, h);
+    shapePath(ctx, o.kind, x, y, w, h, o.skew);
     ctx.fill(o.kind === 'cloud' ? 'nonzero' : 'nonzero');
   }
   if (o.stroke && o.stroke !== 'none') {
@@ -848,7 +855,7 @@ export function drawShape(ctx, o, hideText = false) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     if (o.dash) ctx.setLineDash(o.dash === 'dot' ? [1, ctx.lineWidth * 2.2] : [ctx.lineWidth * 3, ctx.lineWidth * 2.2]);
-    shapePath(ctx, o.kind, x, y, w, h);
+    shapePath(ctx, o.kind, x, y, w, h, o.skew);
     ctx.stroke();
     ctx.setLineDash([]);
     if (o.kind === 'arrow' || o.kind === 'doubleArrow') {

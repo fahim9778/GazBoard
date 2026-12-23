@@ -1469,5 +1469,6 @@
  "{n} boards, {m} pictures and media files, {size} MB": "{n} quadros, {m} imagens e arquivos de mídia, {size} MB",
  "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "Uma cópia reserva de cada quadro e de suas imagens, páginas PDF e notas de voz, guardada fora da pasta de quadros. Um quadro danificado oferece sua cópia em Meus quadros; uma imagem danificada é trocada sozinha pela cópia.",
  "Ends at {time}": "Termina às {time}",
- "Ended at {time}": "Terminou às {time}"
+ "Ended at {time}": "Terminou às {time}",
+ "Parallelogram": "Paralelogramo"
 }

@@ -1469,5 +1469,6 @@
  "{n} boards, {m} pictures and media files, {size} MB": "{n}টা বোর্ড, {m}টা ছবি ও মিডিয়া ফাইল, {size} MB",
  "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "প্রতিটা বোর্ড আর তার ছবি, PDF পেজ ও ভয়েস নোটের একটা বাড়তি কপি, বোর্ড ফোল্ডারের বাইরে রাখা থাকে। কোনো বোর্ড নষ্ট হলে আমার বোর্ড-এ তার বাড়তি কপি খোলার সুযোগ পাবেন; কোনো ছবি নষ্ট হলে তার বাড়তি কপি নিজে থেকেই বসে যায়।",
  "Ends at {time}": "শেষ হবে {time}-এ",
- "Ended at {time}": "শেষ হয়েছে {time}-এ"
+ "Ended at {time}": "শেষ হয়েছে {time}-এ",
+ "Parallelogram": "সামান্তরিক"
 }

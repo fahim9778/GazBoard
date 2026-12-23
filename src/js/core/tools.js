@@ -2349,6 +2349,7 @@ export class Interaction {
           stroke: obj.color, fill: 'none', lineWidth: Math.max(2, obj.width * 0.9),
           attachedTo: obj.attachedTo
         };
+        if (r.kind === 'parallelogram') shape.skew = r.skew;
         this.store.commit('ink to shape', [
           { t: 'del', id: obj.id, obj: structuredClone(obj), index: this.store.indexOf(obj.id) },
           { t: 'add', obj: shape }

@@ -49,7 +49,7 @@ export const SHAPES = [
 
 export const SHAPE_LABELS = {
   rect: t('Rectangle'), roundRect: t('Rounded rectangle'), ellipse: t('Ellipse'), circle: t('Circle'),
-  triangle: t('Triangle'), rightTriangle: t('Right triangle'), diamond: t('Diamond'), pentagon: t('Pentagon'),
+  triangle: t('Triangle'), rightTriangle: t('Right triangle'), diamond: t('Diamond'), parallelogram: t('Parallelogram'), pentagon: t('Pentagon'),
   hexagon: t('Hexagon'), octagon: t('Octagon'), star: t('Star'), cloud: t('Cloud'),
   line: t('Line'), arrow: t('Arrow'), doubleArrow: t('Double arrow')
 };

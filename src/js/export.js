@@ -1,6 +1,7 @@
 // Exporting: PNG bitmap, SVG vector, and the .gazboard document format.
 
 import { graphSvg } from './core/graph.js';
+import { parallelogramCorners } from './core/recognize.js';
 import { worldBounds, tableDim } from './core/store.js';
 import { pageRects } from './core/pages.js';
 import { wrapText, boxesIntersect } from './core/util.js';
@@ -342,6 +343,9 @@ function shapeSvg(o, rot) {
     }
     case 'triangle': return `<polygon points="${cx},${y} ${x + w},${y + h} ${x},${y + h}" ${st}${rot}/>`;
     case 'diamond': return `<polygon points="${cx},${y} ${x + w},${cy} ${cx},${y + h} ${x},${cy}" ${st}${rot}/>`;
+    case 'rightTriangle': return `<polygon points="${x},${y} ${x},${y + h} ${x + w},${y + h}" ${st}${rot}/>`;
+    case 'parallelogram':
+      return `<polygon points="${parallelogramCorners(x, y, w, h, o.skew ?? 0.25).map((q) => `${q.x},${q.y}`).join(' ')}" ${st}${rot}/>`;
     case 'pentagon': case 'hexagon': case 'octagon': {
       const n = o.kind === 'pentagon' ? 5 : o.kind === 'hexagon' ? 6 : 8;
       const start = o.kind === 'pentagon' ? -Math.PI / 2 : o.kind === 'hexagon' ? 0 : Math.PI / 8;

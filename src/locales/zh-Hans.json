@@ -1469,5 +1469,6 @@
  "{n} boards, {m} pictures and media files, {size} MB": "{n} 个白板，{m} 个图片和媒体文件，{size} MB",
  "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "每个白板及其图片、PDF 页面和语音便笺的一份备用副本，保存在白板文件夹之外。损坏的白板会在“我的白板”中提供备用副本；损坏的图片会自动换成备用副本。",
  "Ends at {time}": "{time} 结束",
- "Ended at {time}": "已于 {time} 结束"
+ "Ended at {time}": "已于 {time} 结束",
+ "Parallelogram": "平行四边形"
 }

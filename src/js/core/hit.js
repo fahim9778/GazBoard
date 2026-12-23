@@ -50,7 +50,7 @@ export function hitObject(o, p, tol = 6) {
     if (!pointInBox(lp, { x: b.x - tol, y: b.y - tol, w: b.w + tol * 2, h: b.h + tol * 2 })) return false;
     const filled = o.fill && o.fill !== 'none';
     scratch.save();
-    shapePath(scratch, o.kind, o.x, o.y, o.w, o.h);
+    shapePath(scratch, o.kind, o.x, o.y, o.w, o.h, o.skew);
     let hit = false;
     if (filled && o.kind !== 'line' && o.kind !== 'arrow' && o.kind !== 'doubleArrow') hit = scratch.isPointInPath(lp.x, lp.y);
     if (!hit) {
@@ -166,7 +166,7 @@ export function outlineAlong(o, a, b, radius) {
   if (!o || o.type !== 'shape' || ghost(o)) return false;
   const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(2, radius / 2)));
   scratch.save();
-  shapePath(scratch, o.kind, o.x, o.y, o.w, o.h);
+  shapePath(scratch, o.kind, o.x, o.y, o.w, o.h, o.skew);
   scratch.lineWidth = (o.lineWidth || 3) + radius * 2;
   scratch.lineCap = 'round'; scratch.lineJoin = 'round';
   let hit = false;

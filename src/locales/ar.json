@@ -1469,5 +1469,6 @@
  "{n} boards, {m} pictures and media files, {size} MB": "{n} لوحة، {m} صورة وملف وسائط، {size} ميغابايت",
  "One spare copy of each board and of its pictures, PDF pages and voice notes, kept outside the boards folder. A damaged board offers its spare in My boards; a damaged picture is replaced by its spare by itself.": "نسخة احتياطية واحدة من كل لوحة ومن صورها وصفحات PDF والملاحظات الصوتية، محفوظة خارج مجلد اللوحات. اللوحة التالفة تعرض نسختها الاحتياطية في «لوحاتي»؛ والصورة التالفة تُستبدل بنسختها الاحتياطية تلقائيًا.",
  "Ends at {time}": "ينتهي في {time}",
- "Ended at {time}": "انتهى في {time}"
+ "Ended at {time}": "انتهى في {time}",
+ "Parallelogram": "متوازي أضلاع"
 }
