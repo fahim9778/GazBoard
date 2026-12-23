@@ -91,7 +91,7 @@ export const DEFAULT_SETTINGS = {
   emojiChar: '\u2705', emojiSize: 96, emojiRecent: [], recentBoards: [],
   textColor: '#201f1e', textSize: 32, textFont: 'hand',
   shapeKind: 'rect', arrowRoute: 'straight', shapeStroke: '#201f1e', shapeFill: 'none', shapeLineWidth: 3, shapeDash: null,
-  inkToShape: false, pressure: true, wheelZoom: false, returnToSelect: true, autosave: true,
+  inkToShape: false, inkToShapeTold: 0, pressure: true, wheelZoom: false, returnToSelect: true, autosave: true,
   showGroupOutlines: true,
   // a Stoic line under "Happy Inking !!" on an empty board, never on the board itself (core/quotes.js)
   stoicQuotes: true,

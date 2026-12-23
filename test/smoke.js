@@ -87,6 +87,61 @@ async function run(win, app) {
   check('recognises line', rec.line === 'line', String(rec.line));
   check('recognises triangle', rec.tri === 'triangle', String(rec.tri));
 
+  /* ---- shapes as people actually draw them ---- */
+  const sloppy = await js(`
+    const { recognize } = await import('app://board/js/core/recognize.js');
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const jit = (p, a) => ({ x: p.x + (rnd() - .5) * a, y: p.y + (rnd() - .5) * a });
+    // walk round a polygon; 'frac' below 1 stops short, above 1 runs past the start
+    const walk = (V, frac = 1, noise = 3) => {
+      const out = [], L = [...V, ...V, V[0]], total = V.length * frac;
+      for (let s = 0; s < total; s++) {
+        const a = L[s], b = L[s + 1], f = Math.min(1, total - s), n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6);
+        for (let k = 0; k <= n * f; k++) out.push(jit({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }, noise));
+      }
+      return out;
+    };
+    const ring = (rx, ry, wob, turns = 1) => Array.from({ length: Math.round(60 * turns) + 1 }, (_, i) => {
+      const t = i / 60 * Math.PI * 2, w = 1 + wob(t);
+      return jit({ x: 200 + Math.cos(t) * rx * w, y: 200 + Math.sin(t) * ry * w }, 3);
+    });
+    const R = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 120 }, { x: 0, y: 120 }];
+    const turn = (V, a) => V.map((p) => ({ x: 300 + (p.x - 100) * Math.cos(a) - (p.y - 60) * Math.sin(a), y: 300 + (p.x - 100) * Math.sin(a) + (p.y - 60) * Math.cos(a) }));
+    const k = (pts) => { const r = recognize(pts); return r ? { kind: r.kind, rot: +(r.rotation || 0).toFixed(2), w: Math.round(r.w), h: Math.round(r.h) } : null; };
+
+    // many lumpy circles: how many come out as something with corners?
+    const circleKinds = {};
+    for (let i = 0; i < 120; i++) {
+      const r0 = 70 + rnd() * 60, f = 2 + Math.floor(rnd() * 4), ph = rnd() * 6;
+      const r = recognize(ring(r0, r0 * (0.85 + rnd() * 0.3), (t) => 0.05 * Math.sin(t * f + ph) + 0.03 * Math.sin(t * 5), 0.88 + rnd() * 0.3));
+      const kk = r ? r.kind : 'nothing'; circleKinds[kk] = (circleKinds[kk] || 0) + 1;
+    }
+    return {
+      wobbly: k(ring(90, 90, (t) => 0.06 * Math.sin(t * 3) + 0.04 * Math.sin(t * 5))),
+      flatSpots: k(ring(90, 90, (t) => -0.05 * Math.abs(Math.cos(t * 3)))),
+      circleKinds,
+      gap: k(walk(R, 0.9)), overshoot: k(walk(R, 1.25)), tilted: k(walk(turn(R, 0.35))),
+      triGap: k(walk([{ x: 100, y: 0 }, { x: 200, y: 160 }, { x: 0, y: 160 }], 0.88)),
+      triDown: k(walk([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 100, y: 160 }])),
+      rightTri: k(walk([{ x: 0, y: 0 }, { x: 0, y: 150 }, { x: 200, y: 150 }])),
+      hexagon: k(walk(Array.from({ length: 6 }, (_, i) => ({ x: 100 + 100 * Math.cos(i * Math.PI / 3), y: 100 + 90 * Math.sin(i * Math.PI / 3) })), 1, 2)),
+      U: k(walk([{ x: 0, y: 0 }, { x: 0, y: 200 }, { x: 150, y: 200 }, { x: 150, y: 0 }], 0.75))
+    };
+  `);
+  const kindOf = (r) => JSON.stringify(r);
+  check('a wobbly circle is a circle, not a hexagon', sloppy.wobbly?.kind === 'circle', kindOf(sloppy.wobbly));
+  check('a circle with flat spots is still a circle', sloppy.flatSpots?.kind === 'circle', kindOf(sloppy.flatSpots));
+  check('120 lumpy circles: none comes out with corners',
+    Object.keys(sloppy.circleKinds).every((x) => x === 'circle' || x === 'ellipse'), JSON.stringify(sloppy.circleKinds));
+  check('a box that stops short of its corner is still a box', sloppy.gap?.kind === 'rect', kindOf(sloppy.gap));
+  check('a box that runs past its corner is still a box', sloppy.overshoot?.kind === 'rect', kindOf(sloppy.overshoot));
+  check('a slanted box becomes a slanted box', sloppy.tilted?.kind === 'rect' && Math.abs(sloppy.tilted.rot - 0.35) < 0.08, kindOf(sloppy.tilted));
+  check('a triangle with a gap is a triangle', sloppy.triGap?.kind === 'triangle', kindOf(sloppy.triGap));
+  check('an upside-down triangle points down', sloppy.triDown?.kind === 'triangle' && Math.abs(sloppy.triDown.rot - Math.PI) < 0.01, kindOf(sloppy.triDown));
+  check('a right-angled triangle keeps its right angle', sloppy.rightTri?.kind === 'rightTriangle', kindOf(sloppy.rightTri));
+  check('a drawn hexagon is still a hexagon', sloppy.hexagon?.kind === 'hexagon', kindOf(sloppy.hexagon));
+  check('a U is not closed into a box', sloppy.U === null || sloppy.U.kind === 'line', kindOf(sloppy.U));
+
   /* ---- notes, text, shapes, table ---- */
   await js(`
     const a = window.app;
@@ -1066,8 +1121,19 @@ async function run(win, app) {
     // switched on: the box straightens...
     a.store.clear();
     a.settings.inkToShape = true;
+    a.settings.inkToShapeTold = 0;
+    const toasts = [], realToast = a.toast;
+    a.toast = (msg, ...rest) => { toasts.push(String(msg)); };
     box();
     const converted = kinds();
+    // the shape appears on its own: no handles to size it, and the pen is still the pen
+    const selectedAfter = a.surface.selection.size;
+    const toolAfter = a.tool;
+    // the undo note is shown the first few times, not on every shape
+    for (let k = 0; k < 4; k++) { box(); }
+    const shapeToasts = toasts.filter((m) => /Straightened/.test(m)).length;
+    a.toast = realToast;
+    for (let k = 0; k < 8; k++) a.store.undo();
 
     // ...and one undo gives the handwriting back, rather than deleting it
     a.store.undo();
@@ -1078,9 +1144,15 @@ async function run(win, app) {
 
     a.settings.inkToShape = false; a.settings.inkWithMouse = 'auto';
     a.setTool('select'); a.store.clear();
-    return { defaultSetting, withDefault, converted, afterUndo,
+    return { defaultSetting, withDefault, converted, afterUndo, selectedAfter, toolAfter, shapeToasts,
              inkKept: Array.isArray(inkPoints) && inkPoints.length > 20, afterSecondUndo };
   `);
+  check('a straightened shape is not left selected with resize handles',
+    straighten.selectedAfter === 0, `${straighten.selectedAfter} selected`);
+  check('the pen stays the pen after a shape is straightened',
+    straighten.toolAfter === 'pen', String(straighten.toolAfter));
+  check('the undo note shows the first three times only',
+    straighten.shapeToasts === 3, `${straighten.shapeToasts} notes for 5 shapes`);
   check('straightening is off by default', straighten.defaultSetting === false);
   check('by default ink is kept exactly as drawn', straighten.withDefault === 'stroke', straighten.withDefault);
   check('switched on, a drawn box becomes a shape', straighten.converted === 'shape', straighten.converted);

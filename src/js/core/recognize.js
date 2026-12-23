@@ -1,7 +1,7 @@
 // Ink -> shape recognition.
 //
-// Resample the stroke, decide open/closed, simplify to a corner polygon and
-// classify. Returns null when nothing scores well enough, in which case the
+// Resample the stroke, decide open/closed, then lay each shape over the ink
+// and keep the one it fits best. Returns null when nothing scores well enough, in which case the
 // raw ink is kept - same behaviour as Whiteboard's "Ink to shape".
 
 import { simplify, dist, bboxOfPoints } from './util.js';
@@ -31,12 +31,6 @@ function resample(pts, n = 64) {
 
 function pathLength(pts) { let t = 0; for (let i = 1; i < pts.length; i++) t += dist(pts[i - 1], pts[i]); return t; }
 
-function centroid(pts) {
-  let x = 0, y = 0;
-  for (const p of pts) { x += p.x; y += p.y; }
-  return { x: x / pts.length, y: y / pts.length };
-}
-
 function angleAt(a, b, c) {
   const v1 = { x: a.x - b.x, y: a.y - b.y }, v2 = { x: c.x - b.x, y: c.y - b.y };
   const d = (v1.x * v2.x + v1.y * v2.y) / (Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y) || 1);
@@ -54,8 +48,27 @@ export function recognize(points, opts = {}) {
 
   const pts = resample(points, 64);
   const len = pathLength(pts);
-  const gap = dist(pts[0], pts[pts.length - 1]);
-  const closed = gap < Math.max(diag * 0.28, 18) && len > diag * 1.5;
+  const N = pts.length;
+
+  /*
+   * Closed or open? Measuring only end-to-start missed two ordinary ways of
+   * drawing a box: stopping a little short of the corner you started at, and
+   * running past it. So look for the nearest the end comes to the start, or
+   * the start to the end, over the last and first third of the stroke. A
+   * stroke that runs past its start is cut where it comes back round, so the
+   * extra bit does not count as a side of its own.
+   */
+  let gap = dist(pts[0], pts[N - 1]);
+  let lo = 0, hi = N - 1;
+  for (let j = Math.floor(N * 0.65); j < N; j++) {
+    const d = dist(pts[j], pts[0]);
+    if (d < gap) { gap = d; hi = j; lo = 0; }
+  }
+  for (let i = 0; i <= Math.floor(N * 0.35); i++) {
+    const d = dist(pts[i], pts[N - 1]);
+    if (d < gap) { gap = d; lo = i; hi = N - 1; }
+  }
+  const closed = gap < Math.max(diag * 0.4, 18) && len > diag * 1.6;
 
   /* ---- straight line / arrow (open, low deviation) ---- */
   if (!closed) {
@@ -87,57 +100,112 @@ export function recognize(points, opts = {}) {
   }
 
   /* ---- closed shapes ---- */
-  const loop = pts.slice();
-  const c = centroid(loop);
-  const radii = loop.map((p) => dist(p, c));
-  const mean = radii.reduce((a, b) => a + b, 0) / radii.length;
-  const varr = radii.reduce((a, r) => a + (r - mean) ** 2, 0) / radii.length;
-  const cv = Math.sqrt(varr) / (mean || 1);
+  const loop = pts.slice(lo, hi + 1);
+  return classifyClosed(loop, diag);
+}
 
-  // corner detection on a simplified loop
+/*
+ * Which shape is this loop?
+ *
+ * This used to count corners first and only then ask whether it was round,
+ * so a circle drawn with a few flat bits came out as a hexagon, and a box
+ * whose corners were not sharp enough came out as nothing. Now every shape
+ * is laid over the ink and the one the ink sits closest to wins. Corners only
+ * decide between the many-sided shapes: a pentagon or hexagon has to show its
+ * corners AND fit clearly better than a circle, because a wobbly circle fits
+ * a hexagon almost as well as it fits a circle.
+ */
+function classifyClosed(loop, diag) {
+  const box = bboxOfPoints(loop);
+  if (box.w < 8 || box.h < 8) return null;
+  const n = cornerCount(loop, diag);
+
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const turned = (w, h, rotation) => ({ x: cx - w / 2, y: cy - h / 2, w, h, rotation });
+  const cands = [
+    { kind: 'ellipse', b: box, bias: 0.9 },
+    { kind: 'rect', b: box, bias: 1 },
+    { kind: 'diamond', b: box, bias: 1.02 },
+    { kind: 'triangle', b: box, bias: 1.02 },
+    { kind: 'triangle', b: { ...box, rotation: Math.PI }, bias: 1.04 },
+    { kind: 'rightTriangle', b: box, bias: 1.04 },
+    { kind: 'rightTriangle', b: { ...box, rotation: Math.PI }, bias: 1.04 },
+    { kind: 'rightTriangle', b: turned(box.h, box.w, Math.PI / 2), bias: 1.04 },
+    { kind: 'rightTriangle', b: turned(box.h, box.w, -Math.PI / 2), bias: 1.04 }
+  ];
+  // a box drawn on a slant
+  const tilted = minAreaRect(loop);
+  if (tilted && Math.abs(tilted.rotation) > 0.1) cands.push({ kind: 'rect', b: tilted, bias: 1.08 });
+  if (n >= 5) {
+    // These two do not fill their box - a pentagon stands on a point-down
+    // base well above the bottom edge, a hexagon's flat top and bottom sit
+    // inside it - so size the box from the ink the way the board will draw it.
+    const pw = box.w / Math.cos(Math.PI / 10), ph = box.h / (1 + Math.cos(Math.PI / 5)) * 2;
+    cands.push({ kind: 'pentagon', b: { x: cx - pw / 2, y: box.y, w: pw, h: ph }, bias: 1.25, many: true });
+    const hh = box.h / Math.sin(Math.PI / 3);
+    cands.push({ kind: 'hexagon', b: { x: box.x, y: cy - hh / 2, w: box.w, h: hh }, bias: 1.25, many: true });
+  }
+
+  let best = null, ellipseFit = 1;
+  for (const c of cands) {
+    c.fit = fitError(loop, c.kind, c.b);
+    if (c.kind === 'ellipse') ellipseFit = c.fit;
+    c.score = c.fit * c.bias;
+  }
+  for (const c of cands) {
+    if (c.many && c.fit > ellipseFit * 0.6) continue;
+    if (!best || c.score < best.score) best = c;
+  }
+  if (!best || best.fit >= MAX_FIT_ERROR) return null;
+
+  let { x, y, w, h } = best.b;
+  let kind = best.kind;
+  const rotation = best.b.rotation || 0;
+  // nearly round is meant to be round, nearly square is meant to be square
+  const aspect = w / (h || 1);
+  if (kind === 'ellipse' && Math.abs(aspect - 1) < 0.15) kind = 'circle';
+  if ((kind === 'circle' || (kind === 'rect' && Math.abs(aspect - 1) < 0.1))) {
+    const s = (w + h) / 2;
+    x += (w - s) / 2; y += (h - s) / 2; w = h = s;
+  }
+  const out = { kind, x, y, w, h, fit: best.fit, confidence: 1 - 0.35 * best.fit / MAX_FIT_ERROR };
+  if (rotation) out.rotation = rotation;
+  if (kind === 'rect') out.square = w === h;
+  return out;
+}
+
+function cornerCount(loop, diag) {
   const tol = Math.max(diag * 0.045, 3);
   let poly = simplify(loop, tol);
   if (poly.length > 2 && dist(poly[0], poly[poly.length - 1]) < tol) poly = poly.slice(0, -1);
-
-  const corners = [];
+  let n = 0;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[(i - 1 + poly.length) % poly.length], b = poly[i], d = poly[(i + 1) % poly.length];
     if (dist(a, b) < diag * 0.06 || dist(b, d) < diag * 0.06) continue;
-    const ang = angleAt(a, b, d);
-    if (ang < 2.5) corners.push({ p: b, ang });
+    if (angleAt(a, b, d) < 2.5) n++;
   }
-  const n = corners.length;
+  return n;
+}
 
-  const box = bboxOfPoints(loop);
-  const aspect = box.w / (box.h || 1);
-
-  // circle / ellipse: low radial variation
-  if (cv < 0.14 && n <= 2) {
-    const kind = Math.abs(aspect - 1) < 0.18 ? 'circle' : 'ellipse';
-    return { kind, ...box, confidence: 1 - cv / 0.14 };
+/** The smallest box around the loop at any angle: a slanted rectangle's own frame. */
+function minAreaRect(loop) {
+  let best = null;
+  for (let deg = -44; deg <= 45; deg += 3) {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of loop) {
+      const u = p.x * c + p.y * s, v = -p.x * s + p.y * c;
+      if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v;
+    }
+    const area = (x1 - x0) * (y1 - y0);
+    if (!best || area < best.area) best = { area, a, x0, y0, x1, y1 };
   }
-
-  if (n === 3) return { kind: 'triangle', ...box, confidence: 0.85 };
-
-  if (n === 4) {
-    // diamond when corners sit near the midpoints of the bounding box edges
-    const mids = corners.map(({ p }) => {
-      const rx = (p.x - box.x) / (box.w || 1), ry = (p.y - box.y) / (box.h || 1);
-      return (Math.abs(rx - 0.5) < 0.22 && (ry < 0.22 || ry > 0.78)) || (Math.abs(ry - 0.5) < 0.22 && (rx < 0.22 || rx > 0.78));
-    }).filter(Boolean).length;
-    if (mids >= 3) return { kind: 'diamond', ...box, confidence: 0.8 };
-    const square = Math.abs(aspect - 1) < 0.16;
-    return { kind: 'rect', ...box, confidence: 0.88, square };
-  }
-
-  if (n === 5) return { kind: 'pentagon', ...box, confidence: 0.7 };
-  if (n === 6) return { kind: 'hexagon', ...box, confidence: 0.7 };
-
-  if (cv < 0.22) {
-    const kind = Math.abs(aspect - 1) < 0.18 ? 'circle' : 'ellipse';
-    return { kind, ...box, confidence: 0.6 };
-  }
-  return null;
+  if (!best) return null;
+  const { a, x0, y0, x1, y1 } = best;
+  const uc = (x0 + x1) / 2, vc = (y0 + y1) / 2;
+  const cx = uc * Math.cos(a) - vc * Math.sin(a), cy = uc * Math.sin(a) + vc * Math.cos(a);
+  const w = x1 - x0, h = y1 - y0;
+  return { x: cx - w / 2, y: cy - h / 2, w, h, rotation: a };
 }
 
 /* ------------------------------------------------------------------ *
@@ -162,7 +230,9 @@ function outlineOf(kind, b) {
     const list = closed ? [...verts, verts[0]] : verts;
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1], c = list[i];
-      const steps = Math.max(2, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 3));
+      // a point every few pixels, but never more than a few hundred round a
+      // huge shape: this runs once per shape candidate as the pen lifts
+      const steps = Math.max(2, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / Math.max(3, Math.hypot(w, h) / 90)));
       for (let s = 0; s < steps; s++)
         out.push({ x: a.x + (c.x - a.x) * s / steps, y: a.y + (c.y - a.y) * s / steps });
     }
@@ -178,6 +248,7 @@ function outlineOf(kind, b) {
         return { x: cx + Math.cos(a) * w / 2, y: cy + Math.sin(a) * h / 2 };
       });
     case 'triangle': return dense([{ x: cx, y }, { x: x + w, y: y + h }, { x, y: y + h }]);
+    case 'rightTriangle': return dense([{ x, y }, { x, y: y + h }, { x: x + w, y: y + h }]);
     case 'diamond': return dense([{ x: cx, y }, { x: x + w, y: cy }, { x: cx, y: y + h }, { x, y: cy }]);
     case 'pentagon': return dense(poly(5, -Math.PI / 2));
     case 'hexagon': return dense(poly(6, 0));
@@ -190,8 +261,14 @@ function outlineOf(kind, b) {
  * shape's diagonal. Around 0.02 for a deliberate shape; a scribble is far more.
  */
 export function fitError(points, kind, box) {
-  const outline = outlineOf(kind, box);
+  let outline = outlineOf(kind, box);
   if (!outline.length) return 1;
+  if (box.rotation) {
+    // the same turn the board gives the shape when it draws it
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const c = Math.cos(box.rotation), s = Math.sin(box.rotation);
+    outline = outline.map((q) => ({ x: cx + (q.x - cx) * c - (q.y - cy) * s, y: cy + (q.x - cx) * s + (q.y - cy) * c }));
+  }
   const diag = Math.hypot(box.w, box.h) || 1;
   let total = 0;
   for (const p of points) {

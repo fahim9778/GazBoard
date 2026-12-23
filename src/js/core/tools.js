@@ -2341,11 +2341,11 @@ export class Interaction {
     if (this.app.settings.inkToShape && obj.tool === 'pen' && obj.effect !== 'pencil' && obj.effect !== 'neon' && !a.straight) {
       const r = recognize(obj.points);
       // classified AND actually shaped like the thing it was classified as
-      const fit = r ? fitError(obj.points, r.kind, r) : 1;
+      const fit = r ? (r.fit ?? fitError(obj.points, r.kind, r)) : 1;
       if (r && r.confidence > 0.6 && fit < MAX_FIT_ERROR) {
         const shape = {
           id: uid('sh'), type: 'shape', kind: r.kind === 'circle' ? 'ellipse' : r.kind,
-          x: r.x, y: r.y, w: r.w, h: r.h, rotation: 0,
+          x: r.x, y: r.y, w: r.w, h: r.h, rotation: r.rotation || 0,
           stroke: obj.color, fill: 'none', lineWidth: Math.max(2, obj.width * 0.9),
           attachedTo: obj.attachedTo
         };
@@ -2355,12 +2355,23 @@ export class Interaction {
         ]);
         // the ink we just added to the frozen copy is no longer on the board
         this.surface._ink = null;
-        this.app.setSelection([shape.id]);
-        this.app.toast(t('Straightened into a {kind} — undo (Ctrl+Z) keeps your ink', {
-          // English has always said the plain kind ("a circle"); every other
-          // language gets the shape's proper name from the picker instead
-          kind: currentLanguage() === 'en' ? r.kind : (SHAPE_LABELS[r.kind] || r.kind)
-        }), 'shape', 3600);
+        /*
+         * The shape is not selected. It used to be, which put handles round
+         * it as if it still wanted sizing - in Whiteboard the shape simply
+         * appears and the pen carries on, and that is what people expect.
+         * The note about undo shows the first few times only; after that it
+         * is the same message on every circle.
+         */
+        const s = this.app.settings;
+        if ((s.inkToShapeTold || 0) < 3) {
+          s.inkToShapeTold = (s.inkToShapeTold || 0) + 1;
+          this.app.saveSettings();
+          this.app.toast(t('Straightened into a {kind} — undo (Ctrl+Z) keeps your ink', {
+            // English has always said the plain kind ("a circle"); every other
+            // language gets the shape's proper name from the picker instead
+            kind: currentLanguage() === 'en' ? (r.kind === 'rightTriangle' ? 'right triangle' : r.kind) : (SHAPE_LABELS[r.kind] || r.kind)
+          }), 'shape', 3600);
+        }
       }
     }
   }
