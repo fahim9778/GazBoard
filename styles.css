@@ -702,7 +702,7 @@ html.show-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklab
 .fl-code, .fl-type { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 2px 9px; border: 2px dashed var(--ink-3); border-radius: 8px; font: 700 14px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .08em; background: var(--card); }
 .fl-type i { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: nowrap; font-style: normal; border-right: 2px solid var(--accent); animation: fl-type 6s steps(9, end) infinite; }
 .fl-arrow { align-self: center; position: relative; width: 34px; height: 4px; background: var(--ink); border-radius: 3px; }
-.fl-arrow::after { content: ""; position: absolute; right: -2px; top: 50%; width: 11px; height: 11px; border-top: 4px solid var(--ink); border-right: 4px solid var(--ink); border-radius: 2px; transform: translateY(-50%) rotate(45deg); }
+.fl-arrow::after { content: ""; position: absolute; right: -2px; top: 50%; width: 11px; height: 11px; border-top: 4px solid var(--ink); border-right: 4px solid var(--ink); transform: translateY(-50%) rotate(45deg); }
 .fl-arrow::before { content: ""; position: absolute; left: 0; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: fl-dot 3s var(--ease) infinite; }
 .fl-arrow + .fl-box + .fl-arrow::before { animation-delay: 1.5s; }
 .fl-ok { align-items: center; text-align: center; background: var(--mint); color: #262116; animation: fl-ok 6s ease-in-out infinite; }
