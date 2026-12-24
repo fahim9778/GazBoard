@@ -628,7 +628,8 @@ html.show-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklab
 .duo-copy h1 { margin: 14px 0 0; font-size: clamp(38px, 4.5vw, 58px); }
 .duo-copy .lede { margin: 18px 0 0; }
 .duo-copy .lede--sub { margin-top: 12px; }
-.hl { -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(transparent 62%, color-mix(in oklab, var(--sun) 75%, transparent) 62%); padding: 0 .08em; }
+.hl { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 .06em; background: linear-gradient(color-mix(in oklab, var(--sun) 80%, transparent), color-mix(in oklab, var(--sun) 80%, transparent)) 0 72% / 100% .2em no-repeat; }
+:root[data-theme="dark"] .hl { background-image: linear-gradient(color-mix(in oklab, var(--sun) 55%, transparent), color-mix(in oklab, var(--sun) 55%, transparent)); }
 .pills { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 24px 0 0; padding: 0; }
 .pills .chip { justify-self: auto; }
 .duo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-top: 28px; }
