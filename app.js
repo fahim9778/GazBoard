@@ -30,6 +30,8 @@
     web: 'GazBoard works right in your browser.'
   };
 
+  // the home page has the download card; the duoWrite page shares this script but not that part
+  var HOME = !!document.getElementById('device-card');
   var release = null;          // {tag, date, url, assets: [{name, url, size}]}
   var detected = detect();
   var selected = detected;
@@ -229,7 +231,7 @@
     });
   }
   function usable(v) { return /^\d[\d.,]*[kKmM]?$/.test(v) && !/^0+$/.test(v); }
-  loadStats().then(function (d) {
+  if (HOME) loadStats().then(function (d) {
     var box = document.getElementById('stats'), any = false;
     [['stat-stars', d.stars], ['stat-dl', d.downloads]].forEach(function (p) {
       var el = document.getElementById(p[0]);
@@ -239,14 +241,14 @@
   }, function () { /* GitHub did not answer: the row stays empty and keeps its place, so nothing moves */ });
 
   // The quick tip stays tucked away until someone presses a download button in the card.
-  document.getElementById('device-card').addEventListener('click', function (e) {
+  if (HOME) document.getElementById('device-card').addEventListener('click', function (e) {
     var a = e.target.closest('a[data-tip]');
     if (a) document.getElementById('tip-wrap').classList.add('open');
   });
 
   // ----- wiring -----
   Array.prototype.forEach.call(document.querySelectorAll('[data-icon]'), function (el) { el.insertBefore(icon(el.dataset.icon), el.firstChild); });
-  render();
+  if (HOME) render();
   // every other outside link on the page (web app, Microsoft Store, Google Play, GitHub) opens in a new tab too
   Array.prototype.forEach.call(document.querySelectorAll('a[href^="http"]'), function (l) {
     if (l.hasAttribute('data-asset') || l.id === 'primary' || l.closest('.more') || l.origin === location.origin) return;
@@ -255,14 +257,14 @@
   function lastGoodRelease() {
     try { var c = JSON.parse(localStorage.getItem('gazboard-release-v2') || 'null'); return c && c.d ? c.d : null; } catch (e) { return null; }
   }
-  loadRelease().then(renderRelease, function () {
+  if (HOME) loadRelease().then(renderRelease, function () {
     // One more try shortly after; if GitHub still will not answer, use the last copy this browser saw.
     setTimeout(function () {
       loadRelease().then(renderRelease, function () { release = lastGoodRelease(); renderRelease(); });
     }, 2000);
   });
 
-  if (detected === 'mac' && navigator.userAgentData && navigator.userAgentData.platform === 'macOS' && navigator.userAgentData.getHighEntropyValues) {
+  if (HOME && detected === 'mac' && navigator.userAgentData && navigator.userAgentData.platform === 'macOS' && navigator.userAgentData.getHighEntropyValues) {
     navigator.userAgentData.getHighEntropyValues(['architecture']).then(function (v) {
       macArch = v.architecture === 'arm' ? 'arm' : (v.architecture ? 'intel' : null);
       render();
@@ -294,13 +296,15 @@
     var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function off() { var r = card.getBoundingClientRect(); return (r.top + r.height / 2) - window.innerHeight / 2; }
     function recentre() { var d = off(); if (Math.abs(d) > 24) window.scrollBy({ top: d, behavior: 'auto' }); }
-    go.addEventListener('click', function (e) {
-      e.preventDefault();
+    function show() {
       card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
       card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
       setTimeout(function () { card.classList.remove('flash'); }, 1500);
       setTimeout(recentre, 700); setTimeout(recentre, 1400);
-    });
+    }
+    go.addEventListener('click', function (e) { e.preventDefault(); show(); });
+    // arriving from another page (the duoWrite page's "Get the app") lands on the card the same way
+    if (location.hash === '#device-card') window.addEventListener('load', function () { setTimeout(show, 120); });
   })();
 
   // In-page links (See it, Looking for another device, the logo) scroll smoothly but leave no #hash behind,

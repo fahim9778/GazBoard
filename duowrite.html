@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>duoWrite: write on one board together | GazBoard</title>
+  <meta name="description" content="duoWrite lets two people write on the same GazBoard board from two devices on the same Wi-Fi, and see each other’s ink as it is written. Here is how to turn it on, step by step.">
+  <meta name="theme-color" content="#fff4de">
+  <link rel="canonical" href="https://gazboard.ample.run/duowrite.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GazBoard">
+  <meta property="og:url" content="https://gazboard.ample.run/duowrite.html">
+  <meta property="og:title" content="duoWrite: write on one board together | GazBoard">
+  <meta property="og:description" content="Two people, two devices, one board. On the same Wi-Fi you each write on your own device and see each other’s ink as it is written. No account, no server.">
+  <meta property="og:image" content="https://gazboard.ample.run/assets/img/og.png?v=7">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="GazBoard: a board that's yours to create, explore, teach and draw, shown with screenshots on a desktop, tablet and phone.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="duoWrite: write on one board together | GazBoard">
+  <meta name="twitter:description" content="Two people, two devices, one board, on the same Wi-Fi. Here is how to turn it on.">
+  <meta name="twitter:image" content="https://gazboard.ample.run/assets/img/og.png?v=7">
+  <link rel="icon" href="assets/img/favicon.png" type="image/png">
+  <script>
+    // a reload starts at the top, not wherever the last visit ended (set early so the page never flashes the old spot)
+    try { var n = performance.getEntriesByType('navigation')[0]; if (n && n.type === 'reload' && !location.hash) history.scrollRestoration = 'manual'; } catch (e) {}
+  </script>
+  <link rel="preload" href="assets/fonts/baloo-2-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=16">
+  <script>
+    /* Theme, decided before the page paints so there is no flash:
+       1. a choice made with the moon/sun button (kept for 12 hours),
+       2. else the device's own dark setting,
+       3. else the visitor's local time: dark from 7pm to 6am, light the rest of the day. */
+    (function () {
+      function pick() {
+        var t, a;
+        try { t = localStorage.getItem('gazboard-theme'); a = +localStorage.getItem('gazboard-theme-at'); } catch (e) {}
+        if ((t === 'dark' || t === 'light') && a && Date.now() - a < 432e5) return t;
+        if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+        var h = new Date().getHours();
+        return (h >= 19 || h < 6) ? 'dark' : 'light';
+      }
+      window.gazPickTheme = pick;
+      document.documentElement.dataset.theme = pick();
+    })();
+  </script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="masthead">
+      <a class="wordmark" href="index.html" id="top">
+        <img src="assets/img/logo.png" width="40" height="40" alt="">
+        <span class="wm">GazBoard</span>
+      </a>
+      <nav class="nav" aria-label="Page">
+        <a class="nav-text" href="index.html">Home</a>
+        <a class="nav-text" href="#how">How it works</a>
+        <a class="press press--small" id="nav-dl" href="index.html#device-card">Get the app</a>
+        <a class="press press--round press--paper gh" data-icon="github" href="https://github.com/fahim9778/GazBoard" aria-label="GazBoard on GitHub" title="GazBoard on GitHub"></a>
+        <button class="press press--round press--paper" id="theme" type="button" aria-label="Switch to dark theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+      </nav>
+    </header>
+
+    <main>
+      <div class="duo-hero">
+        <div class="duo-copy">
+          <span class="chip chip--sun">New in GazBoard 8</span>
+          <h1>Two people, two devices, <span class="hl">one board</span>.</h1>
+          <p class="lede">On the same Wi-Fi, you each write on your own device and <b class="em">see each other’s ink while it is still being written</b>.</p>
+          <p class="lede lede--sub"><b class="em">No account and no server.</b> The board goes straight between the two devices, encrypted, and both of you keep a copy.</p>
+          <ul class="pills" aria-label="Works between">
+            <li class="chip chip--mint">Windows</li><li class="chip chip--rose">Mac</li><li class="chip chip--sky">Linux</li><li class="chip chip--sun">Android</li>
+          </ul>
+          <div class="duo-actions">
+            <a class="press press--big" href="#how">How to turn it on <span aria-hidden="true">↓</span></a>
+            <a class="press press--paper" href="index.html#device-card">Get GazBoard</a>
+          </div>
+        </div>
+        <figure class="duo-logo">
+          <img src="assets/img/duowrite.png" width="1000" height="318" alt="The duoWrite logo: the word duoWrite with a blue pen and an orange pen forming the W.">
+        </figure>
+      </div>
+
+      <section id="how" class="block" aria-labelledby="how-h">
+        <div class="section-head">
+          <h2 id="how-h">Turn it on in five steps</h2>
+          <p>Steps 1 to 3 are the set-up. After that, writing together is just steps 4 and 5.</p>
+        </div>
+        <div class="how">
+          <ol class="steps">
+            <li>
+              <span class="n" aria-hidden="true">1</span>
+              <div><h3>Open Share on this network</h3>
+              <p>On <b class="em">both devices</b>, open the board you like and press the <b class="ui">Share</b> button on the top bar.</p></div>
+            </li>
+            <li>
+              <span class="n" aria-hidden="true">2</span>
+              <div><h3>Switch it on</h3>
+              <p>Turn on <b class="ui">Share boards on this network</b>. It is <b class="em">off until you switch it on</b>, so nothing is opened before then. Your computer may ask once whether to let GazBoard through the firewall: say yes for private networks.</p></div>
+            </li>
+            <li>
+              <span class="n" aria-hidden="true">3</span>
+              <div><h3>Pair the two devices</h3>
+              <p>On one device press <b class="ui">Show my pairing code</b>. On the other, find that device under <b class="ui">Computers on this network</b>, press <b class="ui">Pair…</b> and type the code. The device showing the code asks whether to remember the pairing: choose <b class="ui">Remember these computers</b> for your own devices, or <b class="ui">Just for now</b> for a class or a meeting (you will pair again next time).</p></div>
+            </li>
+            <li>
+              <span class="n" aria-hidden="true">4</span>
+              <div><h3>Press duoWrite</h3>
+              <p>Open the board you want to write on. Next to the paired device you now see <b class="ui">Send this board</b> and <b class="ui">duoWrite</b>. Press <b class="ui">duoWrite</b>.</p></div>
+            </li>
+            <li>
+              <span class="n" aria-hidden="true">5</span>
+              <div><h3>They press Join</h3>
+              <p>The other device asks <b class="ui">“Your name wants to duoWrite with you”</b>. They press <b class="ui">Join</b>, and you are both writing on the same board. The board they had open is saved first, so nothing is lost.</p></div>
+            </li>
+          </ol>
+          <aside class="sticky before" aria-labelledby="before-h">
+            <h2 id="before-h">Before you start</h2>
+            <ul class="check">
+              <li><b>GazBoard 8 or newer</b> on both devices</li>
+              <li>Both on the <b>same Wi-Fi</b></li>
+              <li>The <b>app</b> on Windows, Mac, Linux or Android. The web version can’t do this.</li>
+            </ul>
+            <a class="press press--paper" href="index.html#device-card">Get GazBoard</a>
+          </aside>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="while-h">
+        <div class="section-head">
+          <h2 id="while-h">While you write</h2>
+        </div>
+        <div class="notes">
+          <p class="note note--mint"><strong>See who is writing.</strong> Their ink appears <b class="em">while they are still writing it</b>, with their name by the pen. Press <b class="ui">Show me</b> to slide to where they are.</p>
+          <p class="note note--sky"><strong>Undo is your own.</strong> Undo only takes back <b class="em">your own work</b>. Replay names who wrote what.</p>
+          <p class="note note--rose"><strong>A Wi-Fi hiccup is fine.</strong> If the Wi-Fi drops, <b class="em">both boards catch up</b> when it returns.</p>
+        </div>
+        <div class="notice notice--page"><span class="notice-i" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8a6.2 6.2 0 0 0-3.6 11.2c.7.6 1.1 1.3 1.1 2.2v.3h5v-.3c0-.9.4-1.6 1.1-2.2A6.2 6.2 0 0 0 12 2.8z" fill="#fff3c4" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.6 19.2h4.8M10.6 21.4h2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><p><b>To stop:</b> press <b class="ui">Stop</b> in the bar at the top. The board stays on both devices, exactly as you both left it.</p></div>
+      </section>
+
+      <section class="block" aria-labelledby="know-h">
+        <div class="section-head">
+          <h2 id="know-h">Good to know</h2>
+        </div>
+        <div class="notes">
+          <p class="note note--rose"><strong>It stays yours.</strong> There is <b class="em">no account and no server</b>. The board goes straight between the two devices, encrypted, and both keep a copy.</p>
+          <p class="note note--mint"><strong>Two at a time.</strong> duoWrite is for <b class="em">two people on the same network</b>. To hand a board over once, use <b class="ui">Send this board</b> instead.</p>
+          <p class="note note--sky"><strong>Both need version 8.</strong> If the other device has an older GazBoard, GazBoard tells you to update it there.</p>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="help-h">
+        <div class="section-head">
+          <h2 id="help-h">If something doesn’t work</h2>
+        </div>
+        <div class="faq">
+          <details>
+            <summary>The other device isn’t in the list</summary>
+            <div class="ans"><p>Both devices need GazBoard open with sharing switched on, on the same network. A firewall can block the announcement, and some guest Wi-Fi keeps devices apart. You can still add it by hand: press <b class="ui">Add a computer by address…</b> and type the address the other device shows under its own name, four numbers with dots, like <code>192.168.0.243</code>. Sharing normally uses TCP 53318 and UDP 53319, if you look after the network.</p></div>
+          </details>
+          <details>
+            <summary>It says the other device has an older GazBoard</summary>
+            <div class="ans"><p>Update GazBoard on that device, then try again. duoWrite needs GazBoard 8 or newer on both.</p></div>
+          </details>
+          <details>
+            <summary>It says the other device has forgotten this one</summary>
+            <div class="ans"><p>The pairing was removed on that side. Pair again: show a new pairing code and repeat step 3.</p></div>
+          </details>
+          <details>
+            <summary>It says the other device is already writing with somebody</summary>
+            <div class="ans"><p>duoWrite is for two people at a time. Wait until they have stopped, or until they have closed a question that was open, and try again.</p></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="cta-h">
+        <div class="sticky cta">
+          <div>
+            <h2 id="cta-h">Ready to write together?</h2>
+            <p>Get GazBoard 8 on both devices, then follow the five steps above.</p>
+          </div>
+          <div class="actions">
+            <a class="press press--big" href="index.html#device-card">Get the app</a>
+            <a class="press press--paper" href="index.html">Back to home</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <span class="credit"><a class="fbrand" href="https://github.com/fahim9778/GazBoard"><img src="assets/img/logo.png" width="26" height="26" alt="">GazBoard</a><span>Made with curiosity by <a href="https://github.com/fahim9778">fahim9778</a></span></span>
+      <span class="links">
+        <a data-icon="github" href="https://github.com/fahim9778/GazBoard">GitHub</a>
+        <a href="https://github.com/fahim9778/GazBoard/releases">All releases</a>
+        <a href="https://github.com/fahim9778/GazBoard/issues">Report a problem</a>
+        <a href="https://github.com/fahim9778/GazBoard/blob/main/docs/PRIVACY.md">Privacy policy</a>
+        <a href="https://github.com/fahim9778/GazBoard/blob/main/LICENSE">MIT license</a>
+      </span>
+    </div>
+  </footer>
+  <script src="app.js?v=16"></script>
+</body>
+</html>

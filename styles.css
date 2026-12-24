@@ -600,8 +600,8 @@ a.stat:active, a.stat.is-down {
   box-shadow: 0 10px 16px -14px rgba(0, 0, 0, .28);
 }
 main { padding-top: var(--bar-h); }
-#device-card, #look, #all { scroll-margin-top: 84px; }
-@media (max-width: 520px) { :root { --bar-h: 62px; } .masthead { padding: 8px 14px; } #device-card, #look, #all { scroll-margin-top: 72px; } }
+#device-card, #look, #all, #duo, #how { scroll-margin-top: 84px; }
+@media (max-width: 520px) { :root { --bar-h: 62px; } .masthead { padding: 8px 14px; } #device-card, #look, #all, #duo, #how { scroll-margin-top: 72px; } }
 @media (prefers-reduced-motion: reduce) { .masthead { transition: none; } }
 
 /* ---------- scrollbar: slim and invisible until the mouse moves or the page scrolls ---------- */
@@ -611,3 +611,74 @@ html::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
 html::-webkit-scrollbar-track { background: transparent; }
 html::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
 html.show-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklab, var(--ink) 38%, transparent); }
+
+/* ---------- duoWrite: the teaser on the home page and the page of its own ---------- */
+.nav > a.nav-text { white-space: nowrap; }
+@media (max-width: 520px) { .nav > a.nav-text { display: none; } }
+
+.duo-logo { margin: 0; background: #fff; border: var(--border); border-radius: var(--radius); box-shadow: 6px 6px 0 var(--shadow-ink); padding: 18px 22px; transform: rotate(1.2deg); position: relative; }
+.duo-logo::before { content: ""; position: absolute; top: -14px; left: 40px; width: 84px; height: 26px; transform: rotate(-4deg); background: color-mix(in oklab, var(--sun) 80%, transparent); border: 2px solid var(--ink); border-radius: 4px; }
+.duo-logo img { width: 100%; height: auto; }
+
+.duo-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 34px 48px; align-items: center; padding: 34px 38px; background: var(--card); border: var(--border); border-radius: var(--radius); box-shadow: 6px 6px 0 var(--shadow-ink); }
+.duo-card-copy h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.08; margin: 12px 0 10px; }
+.duo-card-copy p { margin: 0 0 20px; color: var(--ink-2); text-align: justify; text-align-last: left; hyphens: manual; }
+
+.duo-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 30px 56px; align-items: center; padding: 40px 0 76px; }
+.duo-copy h1 { margin: 14px 0 0; font-size: clamp(38px, 4.5vw, 58px); }
+.duo-copy .lede { margin: 18px 0 0; }
+.duo-copy .lede--sub { margin-top: 12px; }
+.hl { -webkit-box-decoration-break: clone; box-decoration-break: clone; background: linear-gradient(transparent 62%, color-mix(in oklab, var(--sun) 75%, transparent) 62%); padding: 0 .08em; }
+.pills { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 24px 0 0; padding: 0; }
+.pills .chip { justify-self: auto; }
+.duo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-top: 28px; }
+
+.how { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 34px 44px; align-items: start; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.steps > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; padding: 20px 24px; background: var(--card); border: var(--border); border-radius: var(--radius); box-shadow: 4px 4px 0 var(--shadow-ink); }
+.steps .n { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--sun); color: #262116; border: var(--border); box-shadow: 2px 2px 0 var(--shadow-ink); font: 800 24px/1 var(--font-display); }
+.steps h3 { font-size: 23px; line-height: 1.15; margin: 2px 0 6px; }
+.steps p { margin: 0; color: var(--ink-2); text-align: justify; text-align-last: left; hyphens: manual; }
+.steps .em, .steps .ui { color: var(--ink); }
+.how .before { position: sticky; top: 96px; align-self: start; margin-top: 8px; }
+.before h2 { margin-bottom: 14px; }
+.check { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 10px; }
+.check li { position: relative; padding-left: 30px; color: #262116; }
+.check li::before { content: ""; position: absolute; left: 2px; top: .32em; width: 16px; height: 9px; border-left: 3px solid #262116; border-bottom: 3px solid #262116; transform: rotate(-48deg); }
+.notice--page { margin: 28px 0 0; }
+
+.faq { display: grid; gap: 14px; max-width: 860px; }
+.faq details { background: var(--card); border: var(--border); border-radius: var(--radius); box-shadow: 3px 3px 0 var(--shadow-ink); }
+.faq summary { position: relative; display: block; padding: 16px 62px 16px 20px; font: 800 19px/1.25 var(--font-display); cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: var(--border); border-radius: 50%; background: var(--sun); color: #262116; font: 800 22px/1 var(--font-display); transition: transform .2s var(--ease); }
+.faq details[open] summary::after { content: "\2013"; }
+.faq .ans { padding: 0 20px 18px; color: var(--ink-2); }
+.faq .ans p { margin: 0; text-align: justify; text-align-last: left; hyphens: manual; }
+.faq .ans b.ui { color: var(--ink); }
+
+.cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 22px 36px; padding: 28px 32px; transform: rotate(-.6deg); }
+.cta h2 { margin-bottom: 6px; }
+.cta p { margin: 0; color: #3d3410; }
+.cta .actions { margin: 0; }
+
+@media (max-width: 900px) {
+  .duo-card { grid-template-columns: minmax(0, 1fr); padding: 26px 22px; }
+  .duo-hero { grid-template-columns: minmax(0, 1fr); padding: 28px 0 60px; }
+  .duo-hero .duo-logo { order: -1; max-width: 520px; }
+  .how { grid-template-columns: minmax(0, 1fr); }
+  .how .before { position: relative; top: auto; order: -1; margin-top: 6px; }
+}
+@media (max-width: 520px) {
+  .steps > li { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 18px 18px; }
+  .steps .n { width: 40px; height: 40px; font-size: 21px; }
+  .cta { padding: 24px 20px; }
+  .cta .actions .press { width: 100%; }
+  .duo-actions .press { width: 100%; }
+  .duo-card, .duo-logo, .cta { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
+
+/* the coloured notes and the gold card keep dark ink in both themes, so bold phrases stay readable in dark mode */
+.note .em, .note .ui, .note b, .sticky .em, .sticky b { color: #262116; }
+.duo-card-copy h2, .duo-copy h1, .section-head h2 { text-wrap: balance; }
