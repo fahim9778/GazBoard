@@ -733,3 +733,14 @@ html.show-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in oklab
 .duo-hero .duo-logo::before { display: block; }
 .duo-hero .duo-logo img { filter: none; display: block !important; }
 @media (max-width: 640px) { .fl-arrow::before { left: -3px; top: 0; } }
+
+/* ---------- small screens: the duoWrite logo stays in the bar; "Get the app" becomes a download icon ---------- */
+.nav-dl .dl-ico { display: none; }
+@media (max-width: 520px) {
+  .nav > a.nav-text.nav-logo { display: inline-flex; padding: 6px 4px !important; }
+  .nav-logo img { height: 19px; }
+  .nav .nav-dl { width: 40px; min-height: 40px; padding: 0; margin-left: 4px; border-radius: 50%; }
+  .nav-dl .dl-txt { display: none; }
+  .nav-dl .dl-ico { display: block; width: 21px; height: 21px; }
+}
+@media (max-width: 520px) { .nav > a.nav-text.nav-keep { display: inline-flex; padding: 8px 8px !important; } }
