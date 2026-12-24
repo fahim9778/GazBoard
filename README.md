@@ -192,6 +192,7 @@ unpacks it and `squashfs-root/gazboard` runs directly. The `.deb` has no such re
   marking up a document is meant to work, and it is why locking exists.
 - Dragging with an ink tool draws a dashed outline of what you have hold of, so you can see
   what is moving even though there is no persistent selection in that mode.
+- **Calculator** (••• ▸ Calculator): work a sum out on a small card, tap the answer, and `12 × 8 = 96` goes on the board as text. One button adds powers, roots and trigonometry.
 
 ### Selection
 - Marquee select, **lasso select**, Shift to add or remove, select all
@@ -270,6 +271,20 @@ it; it will not greet you with a blank canvas while your boards sit on disk.
 
 ---
 
+# duoWrite
+
+<div align="center">
+
+<img src="docs/duowrite.png" width="420" alt="GazBoard duoWrite">
+
+**Two people, two devices, one board.**
+
+</div>
+
+On the same Wi-Fi, open **Share on this network**, pair once, press **duoWrite** next to the other device, and they press **Join**. You see each other's ink while it is still being written, with a name by the pen. There is no account and no server: the board goes straight between the two devices, encrypted, and both keep a copy. Works between Windows, macOS, Linux and Android with GazBoard 8 or newer; the web version can't do this.
+
+---
+
 # Sharing on your own network
 
 **Settings → Share on this network** is off by default. While off, GazBoard does not open ports, advertise itself, or accept connections.
@@ -328,9 +343,7 @@ If that computer is offline, it removes the pairing the next time it tries to co
 
 ### Scope
 
-GazBoard sharing is a deliberate file-style handoff, not live collaboration. 
-
-None of this is live collaboration, and it is not meant to be. There are no presence cursors and no shared editing session; a board is a thing you hand over, once, on purpose.
+**Send this board** hands over a copy, once, on purpose. To write on the same board together, use **duoWrite**: two people at a time, on the same network. Nothing goes through the internet or a server.
 
 ---
 
