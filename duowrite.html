@@ -30,7 +30,7 @@
   <link rel="preload" href="assets/fonts/inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-Bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=17">
   <script>
     /* Theme, decided before the page paints so there is no flash:
        1. a choice made with the moon/sun button (kept for 12 hours),
@@ -84,9 +84,7 @@
             <a class="press press--paper" href="index.html#device-card">Get GazBoard</a>
           </div>
         </div>
-        <figure class="duo-logo">
-          <img src="assets/img/duowrite.png" width="1000" height="318" alt="The duoWrite logo: the word duoWrite with a blue pen and an orange pen forming the W.">
-        </figure>
+        <figure class="duo-logo duo-logo--free"><img class="lg-l" src="assets/img/duowrite-light.png" width="1000" height="318" alt="The duoWrite logo: the word duoWrite with a blue pen and an orange pen forming the W."><img class="lg-d" src="assets/img/duowrite-dark.png" width="1000" height="318" alt="" aria-hidden="true"></figure>
       </div>
 
       <section id="how" class="block" aria-labelledby="how-h">
@@ -109,7 +107,14 @@
             <li>
               <span class="n" aria-hidden="true">3</span>
               <div><h3>Pair the two devices</h3>
-              <p>On one device press <b class="ui">Show my pairing code</b>. On the other, find that device under <b class="ui">Computers on this network</b>, press <b class="ui">Pair…</b> and type the code. The device showing the code asks whether to remember the pairing: choose <b class="ui">Remember these computers</b> for your own devices, or <b class="ui">Just for now</b> for a class or a meeting (you will pair again next time).</p></div>
+              <p>On one device press <b class="ui">Show my pairing code</b>. On the other, press <b class="ui">Pair…</b> next to it and type the code. Choose <b class="ui">Remember these computers</b> for your own devices, or <b class="ui">Just for now</b> for a class.</p>
+              <div class="flow" aria-hidden="true">
+                <div class="fl-box"><small>Device 1</small><b>Show my pairing code</b><span class="fl-code">ABCD-2345</span></div>
+                <span class="fl-arrow"></span>
+                <div class="fl-box"><small>Device 2</small><b>Pair…</b><span class="fl-type"><i>ABCD-2345</i></span></div>
+                <span class="fl-arrow"></span>
+                <div class="fl-box fl-ok"><b>Paired</b><span class="fl-tick"></span></div>
+              </div></div>
             </li>
             <li>
               <span class="n" aria-hidden="true">4</span>
@@ -208,6 +213,6 @@
       </span>
     </div>
   </footer>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

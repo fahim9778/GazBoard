@@ -30,7 +30,7 @@
   <link rel="preload" href="assets/fonts/inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-Bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=17">
   <script>
     /* Theme, decided before the page paints so there is no flash:
        1. a choice made with the moon/sun button (kept for 12 hours),
@@ -59,7 +59,7 @@
       </a>
       <nav class="nav" aria-label="Page">
         <a class="nav-text" href="#look">See it</a>
-        <a class="nav-text" href="duowrite.html">duoWrite</a>
+        <a class="nav-text nav-logo" href="duowrite.html" aria-label="duoWrite"><img class="lg-l" src="assets/img/duowrite-word-light.png" width="600" height="132" alt=""><img class="lg-d" src="assets/img/duowrite-word-dark.png" width="600" height="132" alt=""></a>
         <a class="press press--small press--paper" href="https://gazboard.fahim9778.workers.dev/"><span class="long">Web version</span><span class="short">Web</span></a>
         <a class="press press--small" id="nav-dl" href="#device-card">Get the app</a>
         <a class="press press--round press--paper gh" data-icon="github" href="https://github.com/fahim9778/GazBoard" aria-label="GazBoard on GitHub" title="GazBoard on GitHub"></a>
@@ -168,7 +168,7 @@
 
       <section id="duo" class="block" aria-labelledby="duo-h">
         <div class="duo-card">
-          <figure class="duo-logo"><img src="assets/img/duowrite.png" width="1000" height="318" alt="The duoWrite logo: the word duoWrite with a blue pen and an orange pen forming the W." loading="lazy"></figure>
+          <figure class="duo-logo duo-logo--free"><img class="lg-l" src="assets/img/duowrite-light.png" width="1000" height="318" loading="lazy" alt="The duoWrite logo: the word duoWrite with a blue pen and an orange pen forming the W."><img class="lg-d" src="assets/img/duowrite-dark.png" width="1000" height="318" alt="" aria-hidden="true"></figure>
           <div class="duo-card-copy">
             <span class="chip chip--sun">New in GazBoard 8</span>
             <h2 id="duo-h">Write together, on the same Wi-Fi.</h2>
@@ -248,6 +248,6 @@
       </span>
     </div>
   </footer>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>
