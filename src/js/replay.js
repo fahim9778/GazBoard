@@ -31,10 +31,13 @@ import { t } from './i18n.js';
 import { progressToast } from './backup.js';
 import { GifWriter, makePalette } from './gif.js';
 import { muxMp4, muxWebm } from './videomux.js';
+import { colourOf } from './live/who.js';
 
 /** The longest a replay lasts at 1x; a board with more in it is played faster rather than for longer. */
 export const MAX_REPLAY_MS = 120000;
 export const SPEEDS = [1, 2, 4];
+/** How long the other person's name stays by the last thing they wrote. */
+const NAME_STAYS_MS = 700;
 
 function strokeLength(o) {
   const p = o.points;
@@ -246,6 +249,7 @@ export class ReplayRenderer {
       }
     } finally { setDarkBoard(wasDark); }
     this.linesOver(ctx, t);
+    this.nameOver(ctx, t);
   }
 
   /** Colouring pages already on the board at time t: their lines over the colour, as on the board itself. */
@@ -281,6 +285,42 @@ export class ReplayRenderer {
       }
     } finally { setDarkBoard(wasDark); }
     this.linesOver(ctx, t, k, ox, oy);
+    this.nameOver(ctx, t, k, ox, oy);
+  }
+
+  /**
+   * On a board written on together: the other person's name by their pen while their part is being
+   * drawn, and a moment after. What was written on this device has no name on it.
+   */
+  nameOver(ctx, t, k = this.k, ox = this.ox, oy = this.oy) {
+    const names = this.doc.writers;
+    if (!names) return;
+    const items = this.items;
+    let lo = 0, hi = items.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (items[mid].t0 <= t) lo = mid + 1; else hi = mid; }
+    const it = items[lo - 1];
+    const name = it && it.o.by && Object.prototype.hasOwnProperty.call(names, it.o.by) ? names[it.o.by] : null;
+    if (!name || t - it.t1 > NAME_STAYS_MS) return;
+    let p;
+    if (it.stroke) { const n = it.o.points.length; p = it.o.rotation ? null : it.o.points[Math.max(1, Math.min(n, Math.ceil(n * Math.min(1, (t - it.t0) / (it.d || 1))))) - 1]; }
+    if (!p) { if (!it.b) return; p = { x: it.b.x + it.b.w, y: it.b.y + it.b.h / 2 }; }
+    const W = ctx.canvas.width, H = ctx.canvas.height, x = p.x * k + ox, y = p.y * k + oy;
+    if (x < 0 || y < 0 || x > W || y > H) return;
+    const s = Math.max(12, Math.min(W, H) * 0.024), r = s * 0.36, colour = colourOf(it.o.by);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.font = `600 ${s}px Inter, "Segoe UI", system-ui, "Noto Sans Bengali", sans-serif`;
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    let text = name;
+    while (text.length > 2 && ctx.measureText(text).width > W * 0.3) text = text.slice(0, text.endsWith('…') ? -2 : -1) + '…';
+    const tw = ctx.measureText(text).width, w = tw + s * 1.1, h2 = s * 1.6;
+    const bx = x + r * 1.6 + w > W ? x - r * 1.6 - w : x + r * 1.6, by = Math.max(2, y - r - h2);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = colour; ctx.fill();
+    ctx.lineWidth = Math.max(1, s * 0.1); ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bx, by, w, h2, h2 * 0.4); ctx.fillStyle = colour; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(text, bx + s * 0.55, by + h2 / 2 + s * 0.04);
+    ctx.restore();
   }
 
   dispose() { this.marks.clear(); this.base.width = this.base.height = 1; }
@@ -519,6 +559,7 @@ export class ReplayCamera {
         f.paint(ctx, it.o, Math.min(1, (t - it.t0) / (it.d || 1)), k, ox, oy);
       }
     } finally { setDarkBoard(wasDark); }
+    f.nameOver(ctx, t, k, ox, oy);
   }
 
   dispose() {
@@ -607,10 +648,10 @@ export class ReplayPlayer {
  * covers the board and nothing can be moved underneath it; a save, which can
  * go on after it is closed, copies the points too first (see ownCopy).
  */
-function snapshot(app) {
+export function snapshot(app) {
   const d = app.store.doc;
   return {
-    doc: { background: { ...(d.background || {}) }, pages: (d.pages || []).map((p) => ({ ...p })) },
+    doc: { background: { ...(d.background || {}) }, pages: (d.pages || []).map((p) => ({ ...p })), writers: d.writers },
     objects: app.store.objects.map((o) => ({ ...o }))
   };
 }

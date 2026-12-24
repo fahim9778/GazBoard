@@ -63,7 +63,7 @@ internal object LocalHttp {
     socket.getOutputStream().run { write(header.toByteArray(Charsets.US_ASCII)); write(bytes); flush() }
   }
   fun request(address: String, port: Int, path: String, body: JsonObject? = null,
-    timeout: Int = 30_000, progress: (Int, Int) -> Unit = { _, _ -> }): Reply {
+    timeout: Int = 30_000, progress: (Int, Int) -> Unit = { _, _ -> }, replyLimit: Int = 64 * 1024): Reply {
     require(address.isNotBlank() && address.length <= 253 && address.none { it.isWhitespace() || it in "/\\@?#" }) { "Enter a device's network address" }
     require(port in 1..65535)
     val bytes = body?.toString()?.toByteArray()
@@ -71,6 +71,9 @@ internal object LocalHttp {
     Socket().use { socket ->
       socket.connect(InetSocketAddress(address, port), minOf(timeout, 5000))
       socket.soTimeout = timeout
+      // the header and the body go out as two writes: without this the second waits for the first to be
+      // acknowledged, which another device may put off for up to a fifth of a second
+      socket.tcpNoDelay = true
       val from = (body?.get("aad") as? JsonObject)?.str("from")
       require(from == null || from.matches(Regex("[A-Za-z0-9_-]{1,128}")))
       val header = "${if (body == null) "GET" else "POST"} $path HTTP/1.1\r\nHost: $address:$port\r\nConnection: close\r\n" +
@@ -93,7 +96,7 @@ internal object LocalHttp {
       val input = BufferedInputStream(socket.getInputStream())
       val head = head(input)
       val status = head.line.split(' ').getOrNull(1)?.toIntOrNull() ?: error("Not a GazBoard reply")
-      return Reply(status, parse(read(input, head.length, 64 * 1024).toString(Charsets.UTF_8)).obj())
+      return Reply(status, parse(read(input, head.length, replyLimit).toString(Charsets.UTF_8)).obj())
     }
   }
 }

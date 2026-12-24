@@ -25,8 +25,12 @@ class LanNode(
   private val onReceiving: (JsonObject) -> Unit = {},
   private val host: String = "0.0.0.0",
   private val preferredPort: Int = TRANSFER_PORT,
-  private val discoveryPort: Int = DISCOVERY_PORT
+  private val discoveryPort: Int = DISCOVERY_PORT,
+  /** One question from a paired device writing on the same board, or asking to: (message, from) -> reply, or null for "not now". */
+  private val onLive: ((JsonObject, JsonObject) -> JsonObject?)? = null
 ) : AutoCloseable {
+  /** `final`: asking again is pointless ("unpaired", "old", "off"). */
+  class LiveError(message: String, val final: String?) : Exception(message)
   companion object {
     const val TRANSFER_PORT = 53318
     const val DISCOVERY_PORT = 53319
@@ -69,6 +73,9 @@ class LanNode(
   private var room: Room? = null
   private val halves = linkedMapOf<String, Half>()
   private val received = linkedMapOf<String, Long>()
+  /** Live questions already answered, so that one recorded off the network cannot be played back. */
+  private val liveSeen = linkedSetOf<String>()
+  private val liveRoute = ConcurrentHashMap<String, JsonObject>()
 
   fun state(): JsonObject = json("running" to running, "deviceId" to deviceId, "deviceName" to deviceName,
     "port" to port, "expectedPort" to TRANSFER_PORT, "unusualPort" to (running && port != TRANSFER_PORT),
@@ -142,6 +149,7 @@ class LanNode(
     workers?.shutdownNow(); workers = null
     endSession()
     peers.clear()
+    liveRoute.clear()
     port = 0
     changed()
     return state()
@@ -198,7 +206,9 @@ class LanNode(
   private fun noteCaller(id: String, address: String, theirPort: Int) {
     val rec = paired.get(id) ?: return
     if (address.startsWith("169.254.") && rec.str("lastAddress").isNotEmpty() && !rec.str("lastAddress").startsWith("169.254.")) return
-    paired.set(id, rec.with("lastAddress" to address, "lastPort" to theirPort.takeIf { it in 1..65535 }.let { it ?: rec.num("lastPort", TRANSFER_PORT) }))
+    val listening = theirPort.takeIf { it in 1..65535 } ?: rec.num("lastPort", TRANSFER_PORT)
+    if (rec.str("lastAddress") == address && rec.num("lastPort") == listening) return
+    paired.set(id, rec.with("lastAddress" to address, "lastPort" to listening))
     changed()
   }
 
@@ -207,6 +217,7 @@ class LanNode(
     socket.use {
       try {
         socket.soTimeout = 30_000
+        socket.tcpNoDelay = true          // see LocalHttp.request
         val input = BufferedInputStream(socket.getInputStream())
         val head = LocalHttp.head(input)
         val line = head.line.split(' ')
@@ -215,16 +226,19 @@ class LanNode(
         if (line[0] == "GET" && path == "/ping") {
           LocalHttp.reply(socket, 200, json("v" to 1, "deviceId" to deviceId, "name" to deviceName)); return
         }
-        if (line[0] != "POST" || path !in setOf("/pair/hello", "/pair/confirm", "/send", "/paired", "/unpair")) {
+        if (line[0] != "POST" || path !in setOf("/pair/hello", "/pair/confirm", "/send", "/paired", "/unpair", "/live") || (path == "/live" && onLive == null)) {
           LocalHttp.reply(socket, 404, json("error" to "not found")); return
         }
         val claimed = head.headers["x-gazboard-from"]
         if (path == "/send" && claimed != null && paired.get(claimed) == null) {
           LocalHttp.reply(socket, 401, json("error" to "not paired")); return
         }
-        val limit = if (path == "/send") MAX_BOARD_BYTES else if (path.startsWith("/pair/")) 8192 else 65536
+        if (path == "/live" && (claimed == null || paired.get(claimed) == null)) {
+          LocalHttp.reply(socket, 401, json("error" to "not paired")); return
+        }
+        val limit = if (path == "/send" || path == "/live") MAX_BOARD_BYTES else if (path.startsWith("/pair/")) 8192 else 65536
         if (head.length > limit) { LocalHttp.reply(socket, 413, json("error" to "board is too large")); return }
-        if (path == "/send") {
+        if (path == "/send" || path == "/live") {
           val size = head.length.toLong().coerceAtLeast(1)
           if (!reserve(size)) { LocalHttp.reply(socket, 503, json("error" to "Receiving another board; try again shortly")); return }
           holding = size
@@ -241,6 +255,7 @@ class LanNode(
           "/pair/hello" -> hello(body)
           "/pair/confirm" -> confirm(body, address)
           "/send" -> receiveBoard(body, claimed, address, transferId)
+          "/live" -> answerLive(body, claimed, address)
           else -> pairedRequest(path, body, address)
         }
         LocalHttp.reply(socket, reply.status, reply.body)
@@ -322,6 +337,26 @@ class LanNode(
     val outcome = onBoard(board, json("deviceId" to id, "name" to name))
     return LocalHttp.Reply(200, json("accepted" to (outcome != null), "outcome" to (outcome ?: "declined")))
   }
+  /** Writing together: one sealed question, one sealed answer. The same contract as handleLive in sync/node.js. */
+  private fun answerLive(envelope: JsonObject, claimed: String?, address: String): LocalHttp.Reply {
+    val aad = envelope["aad"]?.obj() ?: return failure(400, "bad request")
+    val id = aad.str("from")
+    val rec = if (id == claimed) paired.get(id) else null
+    if (rec == null || aad.str("kind") != "live") return failure(401, "not paired")
+    val key = Protocol.unb64(rec.str("key"))
+    val plain = Protocol.open(key, envelope) ?: return failure(401, "not paired")
+    val iv = envelope.str("iv")
+    synchronized(liveSeen) {
+      if (!liveSeen.add("$id:$iv")) return failure(409, "already answered")
+      if (liveSeen.size > 4096) liveSeen.remove(liveSeen.first())
+    }
+    noteCaller(id, address, aad.num("port"))
+    val from = json("deviceId" to id, "name" to aad.str("name", rec.str("name")).take(64))
+    val reply = runCatching { onLive?.invoke(parse(plain.toString(Charsets.UTF_8)).obj(), from) }.getOrNull()
+      ?: return failure(503, "not answering just now")
+    // which question this answers is part of the seal, so an old answer cannot be passed off as a new one
+    return LocalHttp.Reply(200, Protocol.seal(key, json("from" to deviceId, "kind" to "live-reply", "v" to 1, "re" to iv), reply.toString().toByteArray()))
+  }
   private fun pairedRequest(path: String, envelope: JsonObject, address: String): LocalHttp.Reply {
     val aad = envelope["aad"]?.obj() ?: json()
     val id = aad.str("from")
@@ -397,6 +432,26 @@ class LanNode(
     if (reply.status == 401) { paired.remove(peer.str("deviceId")); changed(); error("That device forgot this one. Pair again to send.") }
     require(reply.ok) { reply.body.str("error", "The other device refused the board") }
     return reply.body
+  }
+  /** Ask a paired device one question and wait for its answer. */
+  fun live(peer: JsonObject, message: JsonObject, timeoutMs: Int = 60_000): JsonObject {
+    if (!running) throw LiveError("Sharing is switched off", "off")
+    val id = peer.str("deviceId")
+    val rec = paired.get(id) ?: throw LiveError("Not paired with that device", "unpaired")
+    val key = Protocol.unb64(rec.str("key"))
+    val payload = message.toString().toByteArray()
+    require(payload.size <= MAX_BOARD_BYTES / 4 * 3) { "That is too large to send" }
+    val envelope = Protocol.seal(key, json("from" to deviceId, "kind" to "live", "v" to 1, "port" to port, "name" to deviceName), payload)
+    val route = liveRoute[id] ?: bestAddress(peers[id] ?: peer).also { liveRoute[id] = it }
+    val reply = try {
+      LocalHttp.request(route.str("address"), route.num("port", TRANSFER_PORT), "/live", envelope, timeoutMs, replyLimit = MAX_BOARD_BYTES)
+    } catch (e: Exception) { liveRoute.remove(id); throw e }   // it may be somewhere else by now
+    if (reply.status == 401) throw LiveError("That device has forgotten this one", "unpaired")
+    if (reply.status == 404) throw LiveError("That device has an older GazBoard", "old")
+    require(reply.ok) { reply.body.str("error", "The other device could not answer") }
+    val aad = reply.body["aad"] as? JsonObject ?: json()
+    val plain = if (aad.str("from") == id && aad.str("kind") == "live-reply" && aad.str("re") == envelope.str("iv")) Protocol.open(key, reply.body) else null
+    return parse((plain ?: error("The answer did not come from that device")).toString(Charsets.UTF_8)).obj()
   }
   fun stillPaired(peer: JsonObject): Boolean? {
     val rec = paired.get(peer.str("deviceId")) ?: return false

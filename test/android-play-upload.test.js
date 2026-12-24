@@ -202,3 +202,20 @@ test('the workflow sends the bundle only for tags, after the GitHub release, wit
   assert.match(step, /node scripts\/play-upload\.js "play\/\$AAB_NAME" "\$VERSION" "\$CODE"/, `the step does not run the script on the Play bundle:\n${step.slice(0, 800)}`);
   assert.ok(!/uses: .*upload-google-play/.test(yml), 'no third-party action handles the key');
 });
+
+test('the desktop release sends the Store package by itself, after the GitHub release, and never from a fork', () => {
+  const release = read('.github/workflows/release.yml'), store = read('.github/workflows/store.yml');
+  const job = (/\n  store:\n([\s\S]*?)\n  linux:\n/.exec(release) || [])[1] || '';
+  assert.match(job, /needs: \[windows\]/, `the Store job does not wait for the Windows build:\n${job}`);
+  assert.match(job, /if: startsWith\(github\.ref, 'refs\/tags\/'\)/, `the Store job also runs without a tag:\n${job}`);
+  assert.match(job, /uses: \.\/\.github\/workflows\/store\.yml/, `the Store job does not call store.yml:\n${job}`);
+  const made = /appx\.artifactName=GazBoard-\$\{version\}-store\.\$\{ext\}/.test(release), wanted = /FILE="GazBoard-\$\{TAG#v\}-store\.appx"/.test(store);
+  assert.ok(made && wanted, `the package name differs: release.yml makes GazBoard-<version>-store.appx: ${made}; store.yml looks for it: ${wanted}`);
+  assert.match(store, /if: github\.repository == 'fahim9778\/GazBoard'/, 'a fork would try to send its own build');
+  const uses = [...store.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
+  assert.ok(uses.every((u) => /^microsoft\/[\w-]+@[0-9a-f]{40}$/.test(u)), `only Microsoft's own tool, pinned to one commit, may run beside the Store's keys: ${uses.join(', ')}`);
+  const send = store.slice(store.indexOf('- name: Send the package for review'));
+  assert.match(send, /if: inputs\.tag != ''/, `checking the connection would send something:\n${send.slice(0, 300)}`);
+  const inline = store.split('\n').filter((l) => /\$\{\{ secrets\./.test(l) && !/^\s+[A-Z]+: \$\{\{ secrets\.\w+ \}\}$/.test(l));
+  assert.deepEqual(inline, [], `secrets are written straight into a command: ${inline.join(' | ')}`);
+});

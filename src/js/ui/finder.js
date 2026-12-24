@@ -60,6 +60,7 @@ export function findActions(app) {
     { id: 'view.viewMode', label: app.viewMode ? t('Leave View mode') : t('View mode'), words: 'view mode look read only browse', icon: 'eye', key: 'Ctrl+Alt+V', run: cmd('view.viewMode') },
     { id: 'timer.open', label: t('Class timer'), words: 'timer clock countdown stopwatch time', icon: 'timer', run: cmd('timer.open') },
     { id: 'spotlight', label: t('Spotlight'), words: 'spotlight focus torch dim', icon: 'laser', key: 'Ctrl+Alt+S', run: cmd('spotlight') },
+    { id: 'calc.open', label: t('Calculator'), words: 'calculator calc sum maths add multiply divide sin root', icon: 'calc', run: cmd('calc.open') },
     { id: 'spinner.open', label: t('Spinner wheel'), words: 'spinner wheel random pick name student lucky', icon: 'spinner', run: cmd('spinner.open') },
     { id: 'lesson.record', label: t('Record a lesson'), words: 'record lesson video voice screen', icon: 'record', key: 'Ctrl+Alt+R', run: cmd('lesson.record'), show: () => lessonAvailable() },
     { id: 'curtain.coverAll', label: t('Cover answers again'), words: 'cover answers again reset curtains', icon: 'curtain', run: cmd('curtain.coverAll') },
@@ -87,6 +88,7 @@ export function findActions(app) {
     // the app
     { id: 'panel.settings', label: t('Settings'), words: 'settings preferences options dark light theme language font', icon: 'settings', run: () => app.panels.settings() },
     { id: 'panel.sharing', label: t('Share on this network…'), words: 'share send network wifi lan phone', icon: 'share', run: () => app.panels.sharing() },
+    { id: 'help.news', label: t('What\'s new'), words: 'new update version changes features release', icon: 'update', run: () => app.news?.open() },
     { id: 'help.tips', label: t('Did you know?'), words: 'tips tricks help hints ideas features', icon: 'bulb', run: () => app.tips?.open() },
     { id: 'help.shortcuts', label: t('Keyboard shortcuts'), words: 'keyboard shortcuts keys help', icon: 'help', key: '?', run: () => app.showShortcuts() },
     { id: 'help.checkUpdates', label: t('Check for updates…'), words: 'update upgrade new version', icon: 'update', run: () => app.checkForUpdates({ force: true }), show: () => !app.storeName?.() },
@@ -225,6 +227,7 @@ export function tipList(app) {
     { id: 'inkToText', title: t('Handwriting to text'), text: t('Circle some handwriting with the lasso, then choose Convert to text.'), icon: 'lasso',
       run: () => { app.setTool('lasso'); app.toast(t('Circle some handwriting, then choose Convert to text'), 'lasso', 5000); } },
     { id: 'spotlight', title: t('Spotlight'), text: t('Dim everything but a circle that follows your pointer, so the class looks where you are looking.'), icon: 'laser', run: cmd('spotlight') },
+    { id: 'calculator', title: t('Calculator'), text: t('Work a sum out on the card and tap the answer: it goes on the board as text.'), icon: 'calc', run: cmd('calc.open') },
     { id: 'timer', title: t('Class timer'), text: t('A timer on the board that turns red in the last 30 seconds. Move it and resize it anywhere.'), icon: 'timer', run: cmd('timer.open') },
     { id: 'maths', title: t('Maths'), text: t('Type LaTeX and get properly typeset maths, right on the board.'), icon: 'maths', run: cmd('insert.math') },
     { id: 'graph', title: t('Formula graph'), text: t('Draw y = f(x) and other curves from their formulas, with sliders for a, b and c.'), icon: 'graph', run: cmd('insert.graph') },

@@ -878,6 +878,7 @@ function teachingItems(app) {
     // the shortcut is only shown where there is a keyboard to press it on
     menuItem(app.viewMode ? t('Leave View mode') : t('View mode'), 'eye', () => app.command('view.viewMode'), { key: isPhoneLayout() || document.documentElement?.dataset.platform === 'android' ? '' : 'Ctrl+Alt+V' }),
     menuItem(app.timer?.visible ? t('Close the class timer') : t('Class timer'), 'timer', () => app.command('timer.open')),
+    menuItem(app.calculator?.visible ? t('Close the calculator') : t('Calculator'), 'calc', () => app.command('calc.open')),
     menuItem(app.spotlight?.on ? t('Turn the spotlight off') : t('Spotlight'), 'laser', () => app.command('spotlight'), { key: isPhoneLayout() || document.documentElement?.dataset.platform === 'android' ? '' : 'Ctrl+Alt+S' }),
     menuItem(app.spinner?.visible ? t('Close the spinner wheel') : t('Spinner wheel'), 'spinner', () => app.command('spinner.open')),
     lessonAvailable() ? menuItem(app.lessonRec?.recording ? t('Stop recording') : t('Record a lesson'), 'record', () => app.command('lesson.record'),

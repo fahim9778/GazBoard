@@ -35,6 +35,11 @@ class NativeBridge(private val activity: MainActivity, private val web: WebView,
           val argsFile = request.str("argsFile")
           val args = if (argsFile.isEmpty()) request["args"] ?: JsonNull
             else parse(app.files.readable(argsFile).readText())
+          if (method == "sync:live") {
+            val asked = id
+            app.live.execute { respondSafely(asked) { live(args as? JsonObject ?: json()) } }
+            return@execute
+          }
           val result = dispatch(method, args)
           respond(json("id" to id), result)
         } catch (e: Exception) {
@@ -43,6 +48,15 @@ class NativeBridge(private val activity: MainActivity, private val web: WebView,
       }
     }
   }
+  private fun respondSafely(id: String, work: () -> Any?) {
+    try { respond(json("id" to id), work()) }
+    catch (e: Exception) { post(json("id" to id, "error" to (e.message ?: "Could not complete this operation"))) }
+  }
+  /** Writing together: one question to the other device. It may be held open for seconds, so it has threads of its own. */
+  private fun live(arg: JsonObject): JsonObject = try {
+    json("ok" to true, "reply" to app.node.live(arg["peer"]!!.obj(), arg["message"]!!.obj(), arg.num("timeoutMs", 60_000).coerceIn(1000, 330_000)))
+  } catch (e: LanNode.LiveError) { json("ok" to false, "error" to e.message, "final" to e.final) }
+    catch (e: Exception) { json("ok" to false, "error" to (e.message ?: "The other device did not answer"), "final" to null) }
   fun dispose() { disposed = true; reply = null }
   fun event(name: String, result: JsonElement) {
     app.io.execute {
@@ -159,6 +173,7 @@ class NativeBridge(private val activity: MainActivity, private val web: WebView,
       "sync:unpair" -> json("ok" to true, "told" to node.unpair(str()))
       "sync:endSession" -> node.endSession()
       "sync:answer" -> app.answer(obj().str("ticket"), obj().str("outcome").ifEmpty { null })
+      "sync:liveAnswer" -> app.answerLive(obj().str("ticket"), obj()["reply"] as? JsonObject)
       "import:toPdf" -> activity.convertDocument(str())
       "convert:ready" -> { converter?.ready(obj()); true }
       "convert:error" -> { converter?.failed(obj().str("message")); true }

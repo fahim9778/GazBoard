@@ -221,6 +221,8 @@ contextBridge.exposeInMainWorld('board', {
 
   boards: {
     list: () => ipcRenderer.invoke('boards:list'),
+    // the boards with a link to another board in them; nobody else needs opening to find who links here
+    linkers: () => ipcRenderer.invoke('boards:linkers'),
     load: (id) => ipcRenderer.invoke('boards:load', id),
     check: (id) => ipcRenderer.invoke('boards:check', id),
     loadSafety: (id) => ipcRenderer.invoke('boards:loadSafety', id),
@@ -268,6 +270,10 @@ contextBridge.exposeInMainWorld('board', {
     pairWith: (peer, code) => ipcRenderer.invoke('sync:pairWith', { peer, code }),
     send: (peer, board) => ipcRenderer.invoke('sync:send', { peer, board }),
     addByAddress: (address) => ipcRenderer.invoke('sync:addByAddress', address),
+    // writing together on one board: one question to a paired device, and its answer (src/js/live)
+    live: (peer, message, timeoutMs) => ipcRenderer.invoke('sync:live', { peer, message, timeoutMs }),
+    onLive: (fn) => ipcRenderer.on('sync:live', (_e, msg) => fn(msg)),
+    liveAnswer: (ticket, reply) => ipcRenderer.invoke('sync:liveAnswer', { ticket, reply }),
     unpair: (deviceId) => ipcRenderer.invoke('sync:unpair', deviceId),
     stillPaired: (peer) => ipcRenderer.invoke('sync:stillPaired', peer),
     endSession: () => ipcRenderer.invoke('sync:endSession'),

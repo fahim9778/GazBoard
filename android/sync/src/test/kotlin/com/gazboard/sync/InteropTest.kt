@@ -1,5 +1,6 @@
 package com.gazboard.sync
 
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -74,6 +75,72 @@ class InteropTest {
         assertEquals(0, desktop.call("devices").jsonArray.size)
         assertFalse(android.stillPaired(peer) == true)
       }
+    }
+  }
+  @Test fun `Writing together asks and answers both ways between Android and desktop`() {
+    val asked = java.util.Collections.synchronizedList(mutableListOf<JsonObject>())
+    LanNode(Protocol.deviceId(), "Android", MemoryPairs(), { _, _ -> null }, host = "127.0.0.1", preferredPort = 0, discoveryPort = 0,
+      onLive = { message, from ->
+        asked.add(from)
+        if (message.str("k") == "silent") null else { Thread.sleep(message.long("hold")); json("echo" to message) }
+      }).use { android ->
+      Desktop().use { desktop ->
+        android.start()
+        val peer = desktop.call("start").obj()
+        android.pairWith(peer, desktop.call("pairing", json("remember" to true)).obj().str("code"))
+        val target = json("deviceId" to android.deviceId, "address" to "127.0.0.1", "port" to android.port)
+        val stroke = json("k" to "push", "text" to "রেখা 🖊️ \n/\u0000", "x" to 12.25, "n" to JsonNull)
+        val out = android.live(peer, stroke)
+        assertEquals(stroke, out["echo"], "what the desktop heard from Android: $out")
+        assertEquals("Android", out["from"]!!.obj().str("name"), "who the desktop thought it was: $out")
+        val back = desktop.call("live", json("peer" to target, "message" to stroke)).obj()
+        assertEquals(stroke, back["reply"]?.obj()?.get("echo"), "what Android heard from the desktop: $back")
+        assertEquals("Desktop বাংলা 🖊️", asked.last().str("name"), "who Android thought it was: $asked")
+        // a picture goes each way, far past the 64 KB an ordinary answer may be
+        val picture = json("k" to "push", "src" to Protocol.b64(Protocol.bytes(2 * 1024 * 1024)))
+        assertEquals(picture, android.live(peer, picture)["echo"], "a 2 MB answer from the desktop did not come back whole")
+        val pictureBack = desktop.call("live", json("peer" to target, "message" to picture)).obj()
+        assertEquals(picture, pictureBack["reply"]?.obj()?.get("echo"), "a 2 MB answer from Android did not come back whole: ${pictureBack["error"]}")
+        // one question held open does not keep others waiting
+        val held = CompletableFuture.supplyAsync { android.live(peer, json("k" to "pull", "hold" to 1500)) }
+        val t0 = System.currentTimeMillis()
+        android.live(peer, stroke)
+        val took = System.currentTimeMillis() - t0
+        assertTrue(took < 1000 && !held.isDone, "a stroke sent while a question was held took $took ms (held already answered: ${held.isDone})")
+        held.get()
+        // nobody at the screen: not now, and worth asking again
+        val quiet = desktop.call("live", json("peer" to target, "message" to json("k" to "silent"))).obj()
+        assertTrue(quiet["error"] != null && quiet["final"] is JsonNull, "a phone that cannot answer just now told the desktop: $quiet")
+        val e = assertFails { android.live(peer, json("k" to "silent")) }
+        assertFalse(e is LanNode.LiveError, "a desktop that cannot answer just now looked final to Android: $e")
+        // forgotten: said, and final
+        desktop.call("endSession"); desktop.call("unpair", android.deviceId)
+        val gone = assertFailsWith<LanNode.LiveError>("a device that has been forgotten was still answered") { android.live(peer, stroke) }
+        assertEquals("unpaired", gone.final, "why: ${gone.message}")
+      }
+    }
+  }
+  @Test fun `A live question recorded off the network is not answered twice`() {
+    var answered = 0
+    val pairs = MemoryPairs()
+    LanNode(Protocol.deviceId(), "Android", pairs, { _, _ -> null }, host = "127.0.0.1", preferredPort = 0, discoveryPort = 0,
+      onLive = { _, _ -> answered++; json("ok" to true) }).use { android ->
+      android.start()
+      val key = Protocol.bytes(32)
+      pairs.set("them", json("deviceId" to "them", "name" to "Them", "key" to Protocol.b64(key), "remember" to true))
+      fun ask(envelope: JsonObject) = LocalHttp.request("127.0.0.1", android.port, "/live", envelope).status
+      val sealed = Protocol.seal(key, json("from" to "them", "kind" to "live", "v" to 1), "{}".toByteArray())
+      val board = Protocol.seal(key, json("from" to "them", "kind" to "board", "v" to 1), "{}".toByteArray())
+      val forged = Protocol.seal(Protocol.bytes(32), json("from" to "them", "kind" to "live", "v" to 1), "{}".toByteArray())
+      val stranger = Protocol.seal(key, json("from" to "stranger", "kind" to "live", "v" to 1), "{}".toByteArray())
+      assertEquals(listOf(200, 409, 401, 401, 401), listOf(sealed, sealed, board, forged, stranger).map(::ask),
+        "the answers to: a real question, the same one again, a sealed board, a forgery, a stranger")
+      assertEquals(1, answered, "times the page was asked")
+    }
+    LanNode(Protocol.deviceId(), "Older", pairs, { _, _ -> null }, host = "127.0.0.1", preferredPort = 0, discoveryPort = 0).use { older ->
+      older.start()
+      val envelope = Protocol.seal(Protocol.bytes(32), json("from" to "them", "kind" to "live", "v" to 1), "{}".toByteArray())
+      assertEquals(404, LocalHttp.request("127.0.0.1", older.port, "/live", envelope).status, "a copy that cannot write together must look like an older one")
     }
   }
   @Test fun `Boards from several senders all arrive while the first question is still unanswered`() {

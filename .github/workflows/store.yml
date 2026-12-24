@@ -1,0 +1,110 @@
+# Sends a finished desktop release to the Microsoft Store.
+#
+# release.yml calls this by itself once the Windows build is on the GitHub
+# release. It can also be run by hand from the Actions tab (Run workflow):
+#   - tag left empty: only checks that the four secrets still work. Nothing is sent.
+#   - tag filled in (v8.0.0): sends that release's Store package, for when the
+#     automatic step failed.
+#
+# Microsoft still reviews every update before people get it. Everything but the
+# package (description, pictures, price) is carried over from the last submission.
+#
+# Secrets: AZURE_AD_TENANT_ID, AZURE_AD_APPLICATION_CLIENT_ID,
+# AZURE_AD_APPLICATION_SECRET (this one expires - make a new one in Entra under
+# App registrations > GazBoard releases) and SELLER_ID.
+name: store
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release to send, like v8.0.0. Leave empty to only check the connection.'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# never two submissions at once: the Store holds only one
+concurrency:
+  group: microsoft-store
+
+env:
+  PRODUCT_ID: 9NXDZL9B284W
+
+jobs:
+  store:
+    # a fork has neither the secrets nor the Store listing
+    if: github.repository == 'fahim9778/GazBoard'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the secrets are there
+        env:
+          TENANT: ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER: ${{ secrets.SELLER_ID }}
+        run: |
+          OK=1
+          [ -n "$TENANT" ] || { echo "::error::the secret AZURE_AD_TENANT_ID is missing"; OK=0; }
+          [ -n "$CLIENT" ] || { echo "::error::the secret AZURE_AD_APPLICATION_CLIENT_ID is missing"; OK=0; }
+          [ -n "$SECRET" ] || { echo "::error::the secret AZURE_AD_APPLICATION_SECRET is missing"; OK=0; }
+          [ -n "$SELLER" ] || { echo "::error::the secret SELLER_ID is missing"; OK=0; }
+          [ "$OK" = 1 ]
+
+      # Only the package is fetched. No code from the repository or from npm runs
+      # on the machine that holds the Store's keys.
+      - name: Fetch the Store package from the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a desktop release tag like v8.0.0"; exit 1; }
+          FILE="GazBoard-${TAG#v}-store.appx"
+          mkdir -p send/package
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE" --dir send/package
+          test -s "send/package/$FILE" || { echo "::error::$FILE is not on the release $TAG"; exit 1; }
+          # msstore takes an .appx only from an "Electron project", which to it is any folder with a package.json
+          echo '{ "name": "gazboard-store", "version": "1.0.0", "private": true }' > send/package.json
+          ls -la send/package
+
+      - name: Set up Microsoft's Store tool
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0  # v1.4
+        with:
+          version: v0.4.5
+
+      - name: Sign in to the Store
+        env:
+          TENANT: ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER: ${{ secrets.SELLER_ID }}
+        run: |
+          msstore reconfigure --tenantId "$TENANT" --sellerId "$SELLER" --clientId "$CLIENT" --clientSecret "$SECRET" \
+            || { echo "::error::the Store did not accept the sign-in - has the client secret expired, or was the Secret ID saved instead of its Value?"; exit 1; }
+
+      - name: Find GazBoard in the Store
+        run: |
+          msstore apps get "$PRODUCT_ID" > /dev/null \
+            || { echo "::error::signed in, but GazBoard could not be read - does 'GazBoard releases' have the Manager role in Partner Center?"; exit 1; }
+          echo "Connected: GazBoard was found in the Store." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Send the package for review
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          msstore publish send --inputDirectory send/package --appId "$PRODUCT_ID" \
+            || { echo "::error::$TAG did not reach the Store. If the last update is still being reviewed, wait until it is out, then run the 'store' workflow by hand with $TAG. Or upload the .appx from the GitHub release in Partner Center."; exit 1; }
+          echo "$TAG is with Microsoft for review." >> "$GITHUB_STEP_SUMMARY"

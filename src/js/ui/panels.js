@@ -887,6 +887,17 @@ export function createPanels(app) {
           onclick: () => app.sendCurrentBoardTo(p)
         }, t('Send this board'));
         actions.appendChild(sendBtn);
+        // Two people, two devices, one board (ui/live.js)
+        if (app.live?.available) {
+          const on = app.live.with(p.deviceId);
+          const liveBtn = h('button', {
+            class: 'btn live-btn', style: 'padding:4px 10px;font-size:12.5px',
+            onclick: () => { if (on) app.live.stop(); else { close(); app.live.invite(p); } }
+          }, on ? t('Stop duoWrite') : 'duoWrite');
+          liveBtn.title = t('Write on this board together, each on your own device');
+          liveBtn.disabled = app.live.busy && !on;
+          actions.appendChild(liveBtn);
+        }
         /*
          * Ask, quietly, whether they still have us.
          *

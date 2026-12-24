@@ -74,6 +74,11 @@ const REQUEST_TIMEOUT_MS = 30000;
  */
 const SEND_TIMEOUT_MS = 5.5 * 60 * 1000;
 
+/* Writing together (see src/js/live). An invitation waits on a person; everything after it is quick. */
+const LIVE_TIMEOUT_MS = 60000;
+/** Requests remembered, so that one recorded off the network cannot be played back at us. */
+const LIVE_SEEN_MAX = 4096;
+
 const json = (res, code, body) => {
   const s = Buffer.from(JSON.stringify(body));
   res.writeHead(code, { 'content-type': 'application/json', 'content-length': s.length });
@@ -111,10 +116,13 @@ function readBody(req, limit, onProgress = null) {
  * @param {Function} [opts.onReceiving] called as a board arrives, so the person
  *                                   on this machine can see it coming without
  *                                   anything interrupting what they are doing
+ * @param {Function} [opts.onLive]   async ({ message, from }) => reply. One question from a paired
+ *                                   device writing on the same board, or asking to. Its reply goes
+ *                                   back sealed. Absent: this copy cannot write together.
  */
 function createSyncNode(opts) {
   const {
-    deviceId, deviceName, paired, onBoard, onPeers = () => {}, onReceiving = () => {},
+    deviceId, deviceName, paired, onBoard, onPeers = () => {}, onReceiving = () => {}, onLive = null,
     host = '0.0.0.0', broadcast = '255.255.255.255', discoveryPort = DISCOVERY_PORT
   } = opts;
 
@@ -648,6 +656,78 @@ function createSyncNode(opts) {
     }
   }
 
+  /* ---------------- writing together ----------------
+   *
+   * One sealed question, one sealed answer. What they say is the page's
+   * business (src/js/live/link.js); this only makes sure that both really come
+   * from the paired device, that nobody on the network can read them, and that
+   * a recording of one cannot be used again.
+   */
+  const liveSeen = new Set();
+  const liveRoute = new Map();       // deviceId -> the address that answered last
+
+  async function handleLive(req, res) {
+    if (!onLive) return json(res, 404, { error: 'not found' });
+    const claimed = String(req.headers['x-gazboard-from'] || '').slice(0, 64);
+    // turned away at the door, before anything of any size has been read (see handleSend)
+    if (!claimed || !paired.get(claimed)) return json(res, 401, { error: 'not paired' });
+    let envelope;
+    try { envelope = JSON.parse((await readBody(req, MAX_BOARD_BYTES)).toString()); }
+    catch (e) { return json(res, e.message === 'too large' ? 413 : 400, { error: 'bad request' }); }
+    const from = envelope?.aad?.from, rec = from === claimed && paired.get(from);
+    const key = rec && Buffer.from(rec.key, 'base64');
+    const plain = key && envelope.aad.kind === 'live' ? P.open(key, envelope) : null;
+    if (!plain) return json(res, 401, { error: 'not paired' });
+    const token = `${from}:${envelope.iv}`;
+    if (liveSeen.has(token)) return json(res, 409, { error: 'already answered' });
+    liveSeen.add(token);
+    if (liveSeen.size > LIVE_SEEN_MAX) liveSeen.delete(liveSeen.values().next().value);
+    noteCallerAddress(req, from, envelope.aad.port);
+    let message;
+    try { message = JSON.parse(plain.toString()); } catch { return json(res, 400, { error: 'bad request' }); }
+    let gone = false;
+    res.on('close', () => { gone = true; });
+    let reply = null;
+    try { reply = await onLive({ message, from: { deviceId: from, name: String(envelope.aad.name || rec.name || '').slice(0, 64) || rec.name } }); }
+    catch { reply = null; }
+    if (gone) return undefined;
+    // Nobody on this screen to answer (a page still loading, a phone in a pocket): that is "not now", and
+    // the other side asks again. "There is no such session" is a real answer, and only the page gives it.
+    if (!reply) return json(res, 503, { error: 'not answering just now' });
+    // which question this answers is part of the seal, so an old answer cannot be passed off as a new one
+    return json(res, 200, P.seal(key, { from: deviceId, kind: 'live-reply', v: P.PROTOCOL, re: envelope.iv },
+      Buffer.from(JSON.stringify(reply))));
+  }
+
+  /**
+   * Ask a paired device one question and get its answer. Throws when it could not be asked;
+   * `final` on the error says asking again is pointless ('unpaired' or 'old').
+   */
+  async function live(peer, message, timeoutMs = LIVE_TIMEOUT_MS) {
+    const rec = paired.get(peer.deviceId);
+    if (!rec) throw Object.assign(new Error('not paired with that device'), { final: 'unpaired' });
+    let route = liveRoute.get(peer.deviceId);
+    if (!route) {
+      const known = peers.get(peer.deviceId) || peer;
+      route = await bestAddress({ ...peer, address: known.address || peer.address || rec.lastAddress, addresses: known.addresses || peer.addresses,
+        port: known.port || peer.port || rec.lastPort || TRANSFER_PORT }, rec.lastAddress ? [rec.lastAddress] : []);
+      if (!route.address) throw new Error('there is no address for that computer yet');
+      liveRoute.set(peer.deviceId, route);
+    }
+    const key = Buffer.from(rec.key, 'base64');
+    const envelope = P.seal(key, { from: deviceId, kind: 'live', v: P.PROTOCOL, port, name: deviceName }, Buffer.from(JSON.stringify(message)));
+    let reply;
+    try { reply = await post(route, '/live', envelope, { timeoutMs }); }
+    catch (e) { liveRoute.delete(peer.deviceId); throw e; }        // it may be somewhere else by now
+    if (reply.status === 401) throw Object.assign(new Error('that computer has forgotten this one'), { final: 'unpaired' });
+    if (reply.status === 404) throw Object.assign(new Error('that computer has an older GazBoard'), { final: 'old' });
+    if (!reply.ok) throw new Error(reply.body?.error || 'the other device could not answer');
+    const aad = reply.body && reply.body.aad;
+    const plain = aad && aad.from === peer.deviceId && aad.kind === 'live-reply' && aad.re === envelope.iv ? P.open(key, reply.body) : null;
+    if (!plain) throw new Error('the answer did not come from that computer');
+    return JSON.parse(plain.toString());
+  }
+
   /* ---------------- the client side ---------------- */
 
   /** Pair with a peer using the code it is showing. Resolves to the paired record. */
@@ -950,6 +1030,7 @@ function createSyncNode(opts) {
       if (req.method === 'POST' && req.url === '/pair/hello') return handleHello(req, res).catch(() => json(res, 400, { error: 'bad request' }));
       if (req.method === 'POST' && req.url === '/pair/confirm') return handleConfirm(req, res).catch(() => json(res, 400, { error: 'bad request' }));
       if (req.method === 'POST' && req.url === '/send') return handleSend(req, res).catch(() => json(res, 400, { error: 'bad request' }));
+      if (req.method === 'POST' && req.url === '/live') return handleLive(req, res).catch(() => { try { json(res, 400, { error: 'bad request' }); } catch { /* already gone */ } });
       if (req.method === 'POST' && req.url === '/paired') return handleStillPaired(req, res).catch(() => json(res, 200, { paired: false }));
       if (req.method === 'POST' && req.url === '/unpair') return handleUnpair(req, res).catch(() => json(res, 400, { error: 'bad request' }));
       return json(res, 404, { error: 'not found' });
@@ -1027,7 +1108,11 @@ function createSyncNode(opts) {
     if (announceTimer) { clearInterval(announceTimer); announceTimer = null; }
     if (udp) { try { udp.close(); } catch {} udp = null; }
     if (server) {
+      // a question from somebody writing together may be held open for seconds: it gets a moment, not a veto
+      const cut = setTimeout(() => { try { server.closeAllConnections(); } catch { /* an older Node */ } }, 700);
       await new Promise((resolve) => server.close(resolve));
+      clearTimeout(cut);
+      liveRoute.clear();
       server = null;
     }
     discovery = false;
@@ -1196,7 +1281,7 @@ function createSyncNode(opts) {
     // For the tests: hand this node an announcement as though it had arrived
     // over the network, without needing a second machine to send one.
     _notePeer: notePeer, _list: list,
-    beginPairing, cancelPairing, pairWith, send, unpair, endSession,
+    beginPairing, cancelPairing, pairWith, send, live, unpair, endSession,
     pairedDevices: () => paired.all().map((r) => ({
       deviceId: r.deviceId, name: r.name, remember: !!r.remember, pairedAt: r.pairedAt,
       // Where they were last reached. The panel offers Send on the strength of

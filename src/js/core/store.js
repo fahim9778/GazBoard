@@ -11,6 +11,8 @@ import { uid, unionBox } from './util.js';
 import { pagesFrom, pageRects, cleanPage, DATE_RE } from './pages.js';
 import { t } from '../i18n.js';
 import { pickQuote, quoteId } from './quotes.js';
+import { outgoing } from '../live/ops.js';
+import { cleanWriters } from '../live/who.js';
 
 export const CLIENT_ID = uid('c');
 
@@ -155,7 +157,8 @@ export class Store {
     if (!ops.length) return;
     if (this.frozen) { this.onFrozen?.(label); return; }
     const inverse = [];
-    for (const op of ops) { inverse.unshift(this._invert(op)); this._apply(op); }
+    for (const op of ops) inverse.unshift(this._invert(op));
+    this._run(ops);
     this._told(ops);
     this.undoStack.push({ label, ops, inverse });
     if (this.undoStack.length > this.maxUndo) this.undoStack.shift();
@@ -213,6 +216,40 @@ export class Store {
     this.rev++;
   }
 
+  /*
+   * Writing together (src/js/live). While another device shares this board, `onTx` is told of every
+   * change made HERE - a commit, an undo, a redo - as it travels, with what takes it back. Null the
+   * rest of the time, and then this is exactly the loop it always was.
+   */
+  onTx = null;
+  /** Has somebody else written on this board since it was opened? Then undo has to look before it leaps. */
+  shared = false;
+  stillMine = null;
+
+  _run(ops) {
+    if (!this.onTx) { for (const op of ops) this._apply(op); return; }
+    const out = [], back = [];
+    for (const op of ops) {
+      const d = this.doc, orderWas = d.order;
+      const id = op.t === 'add' ? op.obj.id : op.id;
+      if (op.t === 'add') back.unshift({ t: 'del', id });
+      else if (op.t === 'del') { if (d.objects[id]) back.unshift({ t: 'add', obj: d.objects[id], index: d.order.indexOf(id) }); }
+      else if (op.t === 'set') {
+        const o = d.objects[id];
+        if (o) { const was = {}; for (const k of Object.keys(op.after)) was[k] = structuredCloneSafe(o[k]); back.unshift({ t: 'set', id, after: was, before: op.after }); }
+      } else if (op.t === 'order') back.unshift({ t: 'order', after: d.order.slice(), before: op.after });
+      else if (op.t === 'doc') { const was = {}; for (const k of Object.keys(op.after)) was[k] = structuredCloneSafe(d[k]); back.unshift({ t: 'doc', after: was, before: op.after }); }
+      this._apply(op);
+      out.push(outgoing(op, d.order, orderWas));
+    }
+    this.onTx(out, back);
+  }
+
+  /** One op from the other device (live/ops.js): the board changes, and nobody is told yet. */
+  applyQuietly(op) { this._apply(op); }
+  /** ...and now they are. */
+  told(ops) { this._told(ops); }
+
   /** Apply ops from a remote peer - no undo entry, no rebroadcast. */
   applyRemote(ops) { for (const op of ops) this._apply(op); this._told(ops); this.emit('remote'); }
 
@@ -220,8 +257,14 @@ export class Store {
     if (this.frozen) { this.onFrozen?.('undo'); return false; }
     const tx = this.undoStack.pop();
     if (!tx) return false;
-    for (const op of tx.inverse) this._apply(op);
-    this._told(tx.inverse);
+    let ops = tx.inverse;
+    if (this.shared && this.stillMine) {
+      ops = this.stillMine(this.doc, ops);
+      // the other person has undone the point of this one: the one before it, then
+      if (!ops.length) return this.undo();
+    }
+    this._run(ops);
+    this._told(ops);
     this.redoStack.push(tx);
     this.emit('undo');
     return true;
@@ -231,8 +274,13 @@ export class Store {
     if (this.frozen) { this.onFrozen?.('redo'); return false; }
     const tx = this.redoStack.pop();
     if (!tx) return false;
-    for (const op of tx.ops) this._apply(op);
-    this._told(tx.ops);
+    let ops = tx.ops;
+    if (this.shared && this.stillMine) {
+      ops = this.stillMine(this.doc, ops);
+      if (!ops.length) return this.redo();
+    }
+    this._run(ops);
+    this._told(ops);
     this.undoStack.push(tx);
     this.emit('redo');
     return true;
@@ -400,6 +448,7 @@ export class Store {
     return { id: d.id, name: d.name, schema: 2, created: d.created, modified: d.modified,
       origin: d.origin || undefined,
       quote: quoteId(d.quote),
+      writers: cleanWriters(d.writers),          // the other people who wrote on it (live/who.js)
       pageDates: d.pageDates && d.pageDates.length ? d.pageDates.slice() : undefined,
       background: d.background, pages: d.pages.map((p) => ({ ...p })), page: d.pages[0] || null,
       camera: d.camera, objects: d.order.map((id) => d.objects[id]).filter(Boolean), ...extra };
@@ -410,6 +459,7 @@ export class Store {
     this.doc = emptyDoc(name);
     this.rev++;
     this.undoStack.length = 0; this.redoStack.length = 0; this.log.length = 0;
+    this.shared = false;
     this.emit('load');
     return this.doc;
   }
@@ -425,6 +475,8 @@ export class Store {
     // works it out from the board id, which never changes.
     d.quote = quoteId(data.quote);
     if (d.quote === undefined) delete d.quote;
+    const writers = cleanWriters(data.writers);
+    if (writers) d.writers = writers;
     d.background = { ...d.background, ...(data.background || {}) };
     d.pages = pagesFrom(data);
     // the days the sheets were started, kept while the board is an infinite canvas (see App.setPageSize)
@@ -440,6 +492,7 @@ export class Store {
     this.doc = d;
     this.rev++;
     this.undoStack.length = 0; this.redoStack.length = 0; this.log.length = 0;
+    this.shared = false;
     this.emit('load');
   }
 }

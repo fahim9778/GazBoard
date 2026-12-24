@@ -75,6 +75,7 @@ async function pair(opts = {}) {
     host: '127.0.0.1', broadcast: '127.0.0.1', discoveryPort: 0,
     // B is the one boards are sent TO, so it is B that reports them arriving.
     onReceiving: opts.onReceiving || (() => {}),
+    onLive: opts.onLive || null,
     onBoard: async (msg) => { arrivals.push(msg); return verdict(msg); }
   });
 
@@ -1561,6 +1562,66 @@ async function run() {
     for (const f of ['sync/desktop.js', 'sync/node.js', 'sync/protocol.js', 'sync/firewall.js']) {
       check(`${f} would be in app.asar`, packaged(f));
     }
+  });
+
+  /* ---------------- writing together: one sealed question, one sealed answer ---------------- */
+  await section('writing together', async () => {
+    const heard = [];
+    const t = await pair({ onLive: async ({ message, from }) => {
+      heard.push({ message, from });
+      if (message.k === 'hold') { await new Promise((r) => setTimeout(r, message.ms)); return { held: true }; }
+      if (message.k === 'boom') throw new Error('page not ready');
+      return { echo: message.text, big: 'x'.repeat(message.big || 0) };
+    } });
+    const { A, B, aStore, bStore } = t;
+    const room = B.beginPairing({ remember: false });
+    const rec = await A.pairWith(t.peerB, room.code);
+    const peer = { ...t.peerB, deviceId: rec.deviceId };
+
+    const r = await A.live(peer, { k: 'x', text: 'রেখা ✏️' });
+    check('a question to the other device comes back answered, from a sender it can name',
+      r.echo === 'রেখা ✏️' && heard[0].from.name === 'Desk PC' && heard[0].from.deviceId !== rec.deviceId && !!heard[0].from.deviceId, JSON.stringify({ r, from: heard[0].from }));
+    const t0 = Date.now();
+    const both = await Promise.all([A.live(peer, { k: 'hold', ms: 600 }), A.live(peer, { k: 'x', text: 'meanwhile' }).then((v) => ({ ...v, at: Date.now() - t0 }))]);
+    check('one question can be held open while others are asked and answered',
+      both[0].held === true && both[1].echo === 'meanwhile' && both[1].at < 500, JSON.stringify({ held: both[0], other: both[1].at }));
+    const big = await A.live(peer, { k: 'x', text: 'p'.repeat(3e6), big: 3e6 });
+    check('a picture fits in a question and in an answer', big.echo.length === 3e6 && big.big.length === 3e6, `${big.echo.length} and ${big.big.length} characters`);
+    let busy = null; try { await A.live(peer, { k: 'boom' }); } catch (e) { busy = e; }
+    check('a page that cannot answer just now says so at once, and can be asked again', !!busy && !busy.final, busy ? busy.message : 'it answered');
+    const times = [];
+    for (let i = 0; i < 40; i++) { const s0 = performance.now(); await A.live(peer, { k: 'x', text: 'stroke' }); times.push(performance.now() - s0); }
+    times.sort((x, y) => x - y);
+    check('a stroke-sized question takes a few milliseconds', times[20] < 40, `middle ${times[20].toFixed(1)} ms, slowest ${times[39].toFixed(1)} ms`);
+
+    // what somebody else on the network can do with it
+    const key = Buffer.from(aStore.get(rec.deviceId).key, 'base64');
+    const me = bStore.all()[0].deviceId;
+    const raw = (path, body, from = me) => new Promise((resolve, reject) => {
+      const d = Buffer.from(JSON.stringify(body));
+      const q = require('node:http').request({ host: '127.0.0.1', port: B.port, path, method: 'POST', headers: { 'content-length': d.length, 'x-gazboard-from': from } },
+        (res) => { const c = []; res.on('data', (x) => c.push(x)); res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(c).toString()) })); });
+      q.on('error', reject); q.end(d);
+    });
+    const env = P.seal(key, { from: me, kind: 'live', v: P.PROTOCOL, port: 1 }, Buffer.from(JSON.stringify({ k: 'x', text: 'once' })));
+    const n0 = heard.length, first = await raw('/live', env), again = await raw('/live', env);
+    check('a recorded question cannot be played back', first.status === 200 && again.status === 409 && heard.length === n0 + 1, JSON.stringify([first.status, again.status, heard.length - n0]));
+    const board = P.seal(key, { from: me, kind: 'board', v: P.PROTOCOL }, Buffer.from('{}'));
+    const forged = P.seal(Buffer.alloc(32, 7), { from: me, kind: 'live', v: P.PROTOCOL }, Buffer.from('{}'));
+    const answers = [(await raw('/live', board)).status, (await raw('/live', forged)).status, (await raw('/live', env, 'stranger')).status];
+    check('a sealed board, a forgery and a stranger all get nothing', answers.every((x) => x === 401) && heard.length === n0 + 1, answers.join(', '));
+    check('what goes over the network is not readable', !JSON.stringify(first.body).includes('once'), Object.keys(first.body).join(', '));
+
+    // the other way round: A in this test was made without any of this, as an older GazBoard is
+    const back = { deviceId: me, address: '127.0.0.1', port: A.port };
+    let why = null; try { await B.live(back, { k: 'x' }); } catch (e) { why = e; }
+    check('an older GazBoard is recognised as one, and is not asked again', why && why.final === 'old', why && why.message);
+    B.endSession();
+    why = null; try { await A.live(peer, { k: 'x' }); } catch (e) { why = e; }
+    check('once the other device has forgotten this one, that is said, and is not asked again', why && why.final === 'unpaired', why && why.message);
+    const s0 = Date.now(); await t.stop();
+    why = null; try { await A.live(peer, { k: 'x' }); } catch (e) { why = e; }
+    check('switching sharing off does not hang on a held question', Date.now() - s0 < 3000 && !!why, `${Date.now() - s0} ms`);
   });
 
   console.log(`\n========================================`);

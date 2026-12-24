@@ -156,6 +156,19 @@ jobs:
             echo "$ON" | grep -qxF "$n" || { echo "::error::$n is not on the release - Windows cannot update itself without it"; exit 1; }
           done
 
+  # The Store copy goes to Microsoft for review once Windows is on the release.
+  # A job of its own, so the Store having a bad day never holds up the release:
+  # run the "store" workflow by hand afterwards with the tag.
+  store:
+    needs: [windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/store.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
   linux:
     needs: [validate-version]
     runs-on: ubuntu-24.04  # pinned: ubuntu-latest became 26.04 in Nov 2026 and its package mirror broke the release

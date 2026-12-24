@@ -51,12 +51,12 @@ class SharingService : Service() {
     private fun open(context: Context): PendingIntent = PendingIntent.getActivity(context, 1,
       Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    fun showIncoming(context: Context, name: String) {
+    fun showIncoming(context: Context, name: String, invitation: Boolean = false) {
       channel(context)
       try {
         context.getSystemService(NotificationManager::class.java).notify(8, NotificationCompat.Builder(context, CHANNEL)
-          .setSmallIcon(R.drawable.ic_notification).setContentTitle("$name sent a board")
-          .setContentText("Open GazBoard to accept or decline it").setContentIntent(open(context)).setAutoCancel(true).build())
+          .setSmallIcon(R.drawable.ic_notification).setContentTitle(if (invitation) "$name wants to duoWrite with you" else "$name sent a board")
+          .setContentText(if (invitation) "Open GazBoard to join or say not now" else "Open GazBoard to accept or decline it").setContentIntent(open(context)).setAutoCancel(true).build())
       } catch (_: SecurityException) { /* Notifications may be declined; the in-app question still works. */ }
     }
     fun clearIncoming(context: Context) { context.getSystemService(NotificationManager::class.java).cancel(8) }

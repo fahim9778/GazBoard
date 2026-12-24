@@ -96,6 +96,15 @@ const STILL_SLOP = 5;
 const STILL_LEAVE = 14;
 const SNAP_MIN = 90;
 const SNAP_MIN_LINE = 140;
+/*
+ * A pen turned over to its eraser end (see tailInMidStroke). TAIL_GAP: a silence this long in the
+ * middle of a stroke means the pen left the glass and its lift was lost. TAIL_AGAIN: an eraser end
+ * that lifts and comes down as near and as soon as this is still rubbing - nobody turns a pen round
+ * that fast - whatever the pen's first report calls itself.
+ */
+const TAIL_GAP = 120;
+const TAIL_AGAIN = 200;
+const TAIL_NEAR = 80;
 /** What a stylus's side button can be asked to do ('menu' leaves it to the system, as a right-click). */
 export const PEN_BUTTON_JOBS = ['erase', 'lasso', 'laser', 'undo', 'lastPen', 'menu'];
 const HANDLE_GRAB = 12;   // forgiving grab radius around a handle's 9px dot
@@ -139,6 +148,7 @@ export class Interaction {
     this._eatNextMenu = false;  // a right-drag must not end in a context menu
     this._sidePress = null;     // the pen whose side button is doing its job (see penButtonPress)
     this._sideUntil = 0;
+    this._tailUp = null;        // where and when the pen's eraser end last left the glass (see TAIL_AGAIN)
 
     const c = this.canvas;
     c.addEventListener('pointerdown', (e) => this.onDown(e));
@@ -207,6 +217,7 @@ export class Interaction {
       this.cancelHold();
       if (Date.now() - (this._boardMenuAt || 0) < 1200) return;
       if (this._lastDownType === 'touch' || this.action?.holdMenu) return;
+      if (this.action?.type === 'erase') return;       // never half way through a rub
       // the system's own press-and-hold menu, arriving while the pen is still writing: off when Pen hold is off
       if (this._lastDownType === 'pen' && this.app.settings?.penHold === false && this.action) return;
       /*
@@ -278,7 +289,7 @@ export class Interaction {
 
   toolFor(e) {
     if (this.spaceDown || e.button === 1) return 'pan';
-    if (e.pointerType === 'pen' && (e.buttons & 32 || e.button === 5)) return 'eraser';  // pen tail
+    if (e.pointerType === 'pen' && (e.buttons & 32 || e.button === 5 || this.tailAgain(e))) return 'eraser';  // pen tail
     /*
      * The side button on a stylus, held while the tip is writing.
      *
@@ -321,6 +332,60 @@ export class Interaction {
         && (this.tool === 'pen' || this.tool === 'highlighter'))
       return 'mousePointer';
     return this.tool;
+  }
+
+  /** The eraser end, back on the glass a blink after it lifted (see TAIL_AGAIN)? */
+  tailAgain(e) {
+    const u = this._tailUp;
+    if (!u || (e.buttons & 2) || performance.now() - u.at > TAIL_AGAIN) return false;
+    const sp = this.surface.screenPoint(e);
+    return Math.hypot(sp.x - u.sp.x, sp.y - u.sp.y) <= TAIL_NEAR;
+  }
+
+  /**
+   * The pen is drawing, and now says it is turned over.
+   *
+   * Which end is down used to be read once, as the pen landed. Write a lot, flip
+   * the pen quickly and rub, and the first reports can still say "tip": the whole
+   * rub went down as ink. So every report is believed, not only the first. What
+   * the eraser end drew by then was never writing: it goes, and is rubbed over
+   * instead. If the pen had fallen silent first, its lift went missing, and what
+   * is there is real writing: that is kept, and the rubbing starts here.
+   */
+  tailInMidStroke(e, sp, wp) {
+    const a = this.action;
+    const lost = performance.now() - (a.heardAt || 0) > TAIL_GAP;
+    const trail = lost ? [] : [...(a.pieces || []).flatMap((o) => o.points), ...a.obj.points];
+    this.endPenStroke(lost);
+    this.pointers.set(e.pointerId, { sp, wp, type: 'pen' });
+    try { this.canvas.setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ }
+    this.startErase(trail.length ? { x: trail[0].x, y: trail[0].y } : wp);
+    const er = this.action;
+    if (!er) { this.surface.invalidate(); return; }     // set to clear the board: done
+    er.tail = true;
+    this.actionId = e.pointerId;
+    for (const q of [...trail.slice(1), wp]) { this.eraseSweep(er, er.last, q); er.last = er.cursor = { x: q.x, y: q.y }; }
+    this.placeRing(sp, er.radiusPx);
+    this.surface.invalidate();                          // the ink that was showing has to go
+  }
+
+  /** Let go of the pen's stroke: kept as ink, or as if it had never been. */
+  endPenStroke(keep) {
+    const a = this.action;
+    this.cancelHold();
+    this.stopEdgePan();
+    PencilSound.stop();
+    if (a.stillTimer) { clearTimeout(a.stillTimer); a.stillTimer = null; }
+    this.surface.wetTail = null;
+    this.surface.wetShape = null;
+    this.pointers.delete(this.actionId);
+    if (keep) this.finishStroke(a);
+    this.discardTapMark();
+  }
+
+  /** Is a pen's own stroke (not a finger's or a mouse's) under way? */
+  penDrawing() {
+    return !!this.action && this.action.type === 'draw' && !this.app.viewMode && this.pointers.get(this.actionId)?.type === 'pen';
   }
 
   /** What the button on the side of the stylus is for (Settings → Inking). */
@@ -425,6 +490,8 @@ export class Interaction {
      * first go, because a drag was never ambiguous.
      */
     const dismissedMenu = this.app.hideMenus();
+    // the eraser end coming down while the tip's last stroke never heard its lift: that stroke is finished
+    if (e.pointerType === 'pen' && (e.buttons & 32 || e.button === 5) && this.penDrawing()) this.endPenStroke(true);
     // A pointerup that never arrives - a pen lifted as the window loses focus,
     // a cancel routed elsewhere - used to leave its id in the map for good.
     // The next pen down then looked like a second finger and was treated as a
@@ -703,7 +770,13 @@ export class Interaction {
         this.startStroke(e, wp, tool);
         if (this.action) this.action.selectionAtDown = selectionAtDown;
         break;
-      case 'eraser': this.startErase(wp); if (this.action) this.placeRing(sp, this.action.radiusPx); break;
+      case 'eraser':
+        this.startErase(wp);
+        if (this.action) {
+          this.placeRing(sp, this.action.radiusPx);
+          this.action.tail = e.pointerType === 'pen' && (!!(e.buttons & 32) || e.button === 5 || this.tailAgain(e));
+        }
+        break;
       case 'lasso':
         // after a lasso select, dragging inside the selection moves it
         if (this.startMoveOnSelection(wp)) break;
@@ -832,6 +905,7 @@ export class Interaction {
   }
 
   onMove(e) {
+    this.surface.handAt = performance.now();        // work that can wait, waits for the hand (see App.handStill)
     // Only a pointer that is pressing counts as a hand at work. A mouse merely hovering - or a pen's
     // tail held over the glass - keeps moving too, and it must not keep a stuck gesture alive.
     if ((e.buttons & 1) || e.pressure > 0) this._heardAt = performance.now();
@@ -894,7 +968,9 @@ export class Interaction {
     // Every pointer used to advance the active gesture, whoever it belonged to.
     // A palm sliding on the screen therefore dragged the pen's stroke over to
     // the palm - the ink jumped, or looked like it had simply gone missing.
+    if (e.pointerType === 'pen' && (e.buttons & 32) && this.penDrawing()) { this.tailInMidStroke(e, sp, wp); return; }
     if (this.actionId != null && e.pointerId !== this.actionId) return;
+    if (this.action.type === 'draw') this.action.heardAt = this._penAt || 0;
     if (e.pointerId === this._firstId && this._firstLast) {
       this._firstTravel = (this._firstTravel || 0) + Math.hypot(sp.x - this._firstLast.x, sp.y - this._firstLast.y);
       this._firstLast = sp;
@@ -1329,6 +1405,7 @@ export class Interaction {
         break;
       case 'erase':
         this.finishErase(a);
+        if (a.tail) this._tailUp = { at: performance.now(), sp };
         // back to the resting size where the pen or mouse still hovers; a finger has no hover, so it goes
         if (e && e.pointerType === 'touch') this.hideRing(); else if (this._ringSp) this.placeRing(this._ringSp, this.app.settings.eraserSize / 2);
         break;
@@ -2103,7 +2180,7 @@ export class Interaction {
     // where ink can be seen - only meaningful for a stroke that began somewhere it can be
     let view = this.visibleArea();
     if (view && !this.onScreen(view, wp)) view = null;
-    const act = { type: 'draw', obj, snapAxis: null, sheet, view, lastIn: view ? { ...wp } : null,
+    const act = { type: 'draw', obj, heardAt: performance.now(), snapAxis: null, sheet, view, lastIn: view ? { ...wp } : null,
       ruled: startEdges.length > 0, ruledEdge: startEdges.length ? startEdges[0] : 0,
       edgePending: startEdges.length ? { from: { x: wp.x, y: wp.y }, cands: startEdges, raw: [{ ...wp, p: this.pressure(e) }] } : null };
     obj.points.push(this.snapToRuler({ ...wp, p: this.pressure(e) }, act));

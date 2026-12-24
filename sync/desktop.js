@@ -75,7 +75,7 @@ function createIdentity(userDataDir) {
  *        which is the renderer showing someone the arriving board and waiting.
  * @param {Function} opts.onPeers        called when the visible device list changes
  */
-function createSyncService({ userDataDir, askAboutBoard, onPeers = () => {}, onReceiving = () => {} }) {
+function createSyncService({ userDataDir, askAboutBoard, onPeers = () => {}, onReceiving = () => {}, onLive = null }) {
   const id = createIdentity(userDataDir);
   let node = null;
   let lastError = null;
@@ -116,6 +116,7 @@ function createSyncService({ userDataDir, askAboutBoard, onPeers = () => {}, onR
       paired: id.paired,
       onPeers,
       onReceiving,
+      onLive,
       onBoard: askAboutBoard
     });
     try {
@@ -144,6 +145,10 @@ function createSyncService({ userDataDir, askAboutBoard, onPeers = () => {}, onR
     send: (peer, board, onProgress) => {
       if (!node) throw new Error('sync is switched off');
       return node.send(peer, board, onProgress);
+    },
+    live: (peer, message, timeoutMs) => {
+      if (!node) throw Object.assign(new Error('sync is switched off'), { final: 'off' });
+      return node.live(peer, message, timeoutMs);
     },
     addByAddress: (address) => {
       if (!node) throw new Error('sync is switched off');

@@ -292,3 +292,30 @@ test('The folder copy is asked of Android itself: choose, bring back, stop and o
   assert.deepEqual({ folder: state.folder, boards: back.boards }, { folder: 'Documents/GazBoard', boards: 3 },
     `state ${JSON.stringify(state)}, restore ${JSON.stringify(back)}`);
 });
+
+test('Writing together: questions go out, come in and are answered through the native side', async () => {
+  const { adapter, calls, native } = await setup(async (request) => {
+    if (request.method === 'sync:live') return { ok: true, reply: { got: 3 } };
+    if (request.method === 'sync:liveAnswer') return true;
+    throw new Error('unexpected ' + request.method);
+  });
+  const peer = { deviceId: 'pc', address: '192.168.0.4', port: 53318 };
+  const out = await adapter.sync.live(peer, { k: 'push', items: [] }, 8000);
+  const asked = [];
+  adapter.sync.onLive((q) => { asked.push(q); });
+  await native.onmessage({ data: JSON.stringify({ event: 'live', result: { ticket: 't1', message: { k: 'pull', got: 0 }, from: { deviceId: 'pc', name: 'Office PC' } } }) });
+  const told = await adapter.sync.liveAnswer('t1', { items: [] });
+  assert.deepEqual(out, { ok: true, reply: { got: 3 } }, `the answer came back as ${JSON.stringify(out)}`);
+  assert.deepEqual(asked.map((q) => [q.ticket, q.message.k, q.from.name]), [['t1', 'pull', 'Office PC']], `the page was asked ${JSON.stringify(asked)}`);
+  assert.equal(told, true, `answering gave ${told}`);
+  assert.deepEqual(calls.map((c) => [c.method, c.args]), [
+    ['sync:live', { peer, message: { k: 'push', items: [] }, timeoutMs: 8000 }],
+    ['sync:liveAnswer', { ticket: 't1', reply: { items: [] } }]
+  ], `the native side was asked ${JSON.stringify(calls)}`);
+});
+
+test('Writing together: a native failure is an answer the session can act on, not a crash', async () => {
+  const { adapter } = await setup(async () => { throw new Error('bridge gone'); });
+  const r = await adapter.sync.live({ deviceId: 'pc' }, { k: 'pull' }, 1000);
+  assert.deepEqual(r, { ok: false, error: 'bridge gone' }, `got ${JSON.stringify(r)}`);
+});

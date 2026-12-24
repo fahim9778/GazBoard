@@ -323,6 +323,9 @@ async function boardIndex(dir) {
   boardIndexes.set(dir, idx);
   return idx;
 }
+/** Could this board file (its text or its bytes) hold a link to another board: a link card, or "@[name](b:id)" in some words? */
+const mayLink = (raw) => raw.includes('](b:') || raw.includes('"boardlink"');
+const LINK_BREATH_MS = 25;
 let boardIndexTimer = null;
 function saveBoardIndex(dir, idx) {
   boardIndexDisk.dirs[dir] = idx;
@@ -1547,7 +1550,23 @@ function settleAsk(ticket, outcome) {
 
 /** Everyone still waiting is declined. What stopping and quitting both mean. */
 function declineAllPending() {
+  for (const ticket of [...liveAsking.keys()]) settleLive(ticket, null);
   for (const ticket of [...asking.keys()]) settleAsk(ticket, null);
+}
+
+/*
+ * Writing together: questions from the other device, answered by the page (src/js/live).
+ * Kept apart from the questions above, because these come several times a second and
+ * most of them are held open on purpose until there is something to say.
+ */
+const liveAsking = new Map();
+function settleLive(ticket, reply) {
+  const entry = liveAsking.get(ticket);
+  if (!entry) return false;
+  liveAsking.delete(ticket);
+  clearTimeout(entry.timer);
+  entry.resolve(reply);
+  return true;
 }
 
 function sync() {
@@ -1557,6 +1576,14 @@ function sync() {
     userDataDir: app.getPath('userData'),
     onPeers: (peers) => send('sync:peers', peers),
     onReceiving: (info) => send('sync:receiving', info),
+    onLive: ({ message, from }) => new Promise((resolve) => {
+      if (!mainWindow || mainWindow.isDestroyed()) { resolve(null); return; }
+      const ticket = 'live' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      // an invitation waits for a person; anything else that is not answered in a while never will be
+      const timer = setTimeout(() => settleLive(ticket, null), message && message.k === 'ask' ? 5 * 60 * 1000 : 40000);
+      liveAsking.set(ticket, { resolve, timer });
+      try { send('sync:live', { ticket, message, from }); } catch { settleLive(ticket, null); }
+    }),
     // A board that has arrived is a question for the person, not a decision for
     // the main process. This hands it to the window and waits for an answer;
     // no window, no answer, and the transfer is declined.
@@ -1839,11 +1866,12 @@ function ipc() {
         st = await fsp.stat(path.join(dir, f));
         was = index[f];
         if (was && was.mtime === st.mtimeMs && was.size === st.size) { if (was.meta) out.push({ ...was.meta, modified: st.mtimeMs }); return; }
-        const raw = JSON.parse(await fsp.readFile(path.join(dir, f), 'utf8'));
+        const text = await fsp.readFile(path.join(dir, f), 'utf8');
+        const raw = JSON.parse(text);
         changed = true;
         if (!StorageLocation.isBoardFile(raw)) { index[f] = { mtime: st.mtimeMs, size: st.size, meta: null }; return; }   // some other program's .json: not a board
         const meta = { id: raw.id || path.basename(f, '.json'), name: raw.name || 'Untitled board', objects: (raw.objects || []).length, thumb: raw.thumb || null, origin: raw.origin || null };
-        index[f] = { mtime: st.mtimeMs, size: st.size, meta };
+        index[f] = { mtime: st.mtimeMs, size: st.size, meta, links: mayLink(text) };
         out.push({ ...meta, modified: st.mtimeMs });
       } catch {
         /*
@@ -1860,6 +1888,32 @@ function ipc() {
     for (const f of Object.keys(index)) if (!seen.has(f)) { delete index[f]; changed = true; }
     if (changed) saveBoardIndex(dir, index);
     return out.sort((a, b) => b.modified - a.modified);
+  });
+  /*
+   * Which boards have a link to another board in them? ("Linked from" beside the board's name.)
+   *
+   * Finding out used to mean opening every board in full, one after another, a couple of seconds
+   * after GazBoard opened - and the pen's signals come through this same process, so on a folder
+   * full of boards, or one on Google Drive, even the hovering pen stuttered. Whether a file has a
+   * link in it is now noted in the index, and only those few are ever opened. A board not noted yet
+   * (an index from an older GazBoard) is looked through once, its raw bytes only, one at a time
+   * with a breath in between.
+   */
+  ipcMain.handle('boards:linkers', async () => {
+    await ensureDataDir();
+    const dir = dataDir(), index = await boardIndex(dir), out = [];
+    let looked = false;
+    for (const f of Object.keys(index)) {
+      const e = index[f];
+      if (!e || !e.meta) continue;
+      if (typeof e.links !== 'boolean') {
+        try { const links = mayLink(await fsp.readFile(path.join(dir, f))); if (index[f] === e) { e.links = links; looked = true; } if (links) out.push(e.meta.id); }
+        catch { /* not to be read just now: asked again next time */ }
+        await new Promise((r) => setTimeout(r, LINK_BREATH_MS));
+      } else if (e.links) out.push(e.meta.id);
+    }
+    if (looked) saveBoardIndex(dir, index);
+    return out;
   });
   /*
    * A board's id is the name of its file in the boards folder, so it must never be able to name a
@@ -2069,6 +2123,11 @@ function ipc() {
     try { return { ok: true, result: await sync().send(peer, board, onProgress) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
+  ipcMain.handle('sync:live', async (_e, { peer, message, timeoutMs }) => {
+    try { return { ok: true, reply: await sync().live(peer, message, timeoutMs) }; }
+    catch (e) { return { ok: false, error: e.message, final: e.final || null }; }
+  });
+  ipcMain.handle('sync:liveAnswer', (_e, msg) => settleLive((msg || {}).ticket, (msg || {}).reply || null));
   ipcMain.handle('sync:addByAddress', async (_e, address) => {
     try { return { ok: true, peer: await sync().addByAddress(address) }; }
     catch (e) { return { ok: false, error: e.message }; }

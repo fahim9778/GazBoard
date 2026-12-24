@@ -595,6 +595,39 @@ body.view-mode #backPill { top: 100px; }
 body.presenting #viewPill { top: 12px; }
 body.presenting.view-mode #backPill { top: 54px; }
 
+/* Writing together: who with, whether the line is up, and the way out. The other two pills step down for it. */
+#livePill { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 32; display: none; align-items: center; gap: 8px;
+  padding: 4px 4px 4px 12px; border-radius: 999px; border: 1px solid var(--stroke); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-3); font-size: 13px; max-width: min(92vw, 460px); }
+#livePill.show { display: inline-flex; }
+#livePill .live-words { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#livePill .live-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #13a10e; }
+#livePill:not([data-state="on"]) .live-dot { background: #ffb900; }
+#livePill button { flex: none; border: 0; border-radius: 999px; padding: 5px 12px; font: inherit; font-weight: 600; cursor: pointer; color: var(--text); background: var(--hover, rgba(127,127,127,.16)); }
+#livePill .live-seek { padding: 5px 11px 5px 9px; display: inline-flex; align-items: center; gap: 5px; }
+#livePill .live-seek.away { background: var(--who); color: #fff; animation: live-away 1.2s ease-in-out infinite alternate; }
+@keyframes live-away { from { opacity: 1; } to { opacity: .72; } }
+@media (prefers-reduced-motion: reduce) { #livePill .live-seek.away { animation: none; } }
+#livePill .live-seek[hidden] { display: none; }
+#livePill button:hover { background: rgba(127,127,127,.28); }
+#livePill .live-seek { color: var(--who, inherit); }
+body.presenting #livePill { top: 12px; }
+/* The stroke the other person is writing right now */
+#liveInk { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; display: none; will-change: transform; }
+/* The other person's name, following their pen */
+#livePen { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .35s; will-change: transform; }
+#livePen.show { opacity: 1; }
+#livePen.glide { transition: opacity .35s, transform .1s linear; }
+#livePen .live-tip { position: absolute; left: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--who); box-shadow: 0 0 0 1.5px #fff; }
+#livePen .live-name { position: absolute; left: 9px; bottom: 7px; padding: 2px 7px; border-radius: 8px 8px 8px 2px; background: var(--who); color: #fff;
+  font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+#livePen.left .live-name { left: auto; right: 9px; border-radius: 8px 8px 2px 8px; }
+body.live-on #viewPill { top: 100px; }
+body.live-on #backPill { top: 100px; }
+body.live-on.view-mode #backPill { top: 142px; }
+body.presenting.live-on #viewPill, body.presenting.live-on #backPill { top: 54px; }
+body.presenting.live-on.view-mode #backPill { top: 96px; }
+
 .menu { min-width: 240px; padding: 6px; }
 .menu-item {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 6px;
@@ -1719,6 +1752,61 @@ body.presenting #pagestrip { display: none; }
 }
 @keyframes spotIn { from { opacity: 0; } to { opacity: 1; } }
 
+/* ---------------- the calculator: a card like the class timer ---------------- */
+#calculator {
+  position: absolute; z-index: 27; transform-origin: 0 0; box-sizing: border-box; outline: none;
+  display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 14px;
+  background: var(--surface); border: 1px solid var(--stroke); border-radius: 16px; box-shadow: var(--shadow-2);
+  color: var(--text); user-select: none; touch-action: none; cursor: grab;
+}
+#calculator:active { cursor: grabbing; }
+#calculator button { cursor: pointer; touch-action: none; }
+#calculator .cc-head { display: flex; align-items: center; gap: 4px; }
+#calculator .cc-head b { flex: 1; font-size: 13.5px; }
+#calculator .ct-btn { width: 32px; height: 32px; border-radius: 6px; display: grid; place-items: center; color: var(--text-2); }
+#calculator .ct-btn:hover { background: var(--surface-2); color: var(--text); }
+#calculator .cc-fx { height: 30px; min-width: 38px; padding: 0 9px; border-radius: 8px; font: italic 600 14.5px Georgia, 'Times New Roman', serif; color: var(--accent); background: var(--accent-soft); }
+#calculator .cc-fx.on { color: #fff; background: var(--accent); }
+/* the screen takes the width of the keys under it and never widens the card */
+#calculator .cc-screen { width: 0; min-width: 100%; box-sizing: border-box; padding: 8px 10px 4px; border-radius: 12px; background: var(--surface-2); }
+#calculator .cc-sum { font-size: 16px; line-height: 24px; height: 24px; color: var(--text-2); text-align: right; white-space: pre; overflow: hidden; font-variant-numeric: tabular-nums; }
+#calculator .cc-answer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; height: 40px; padding: 0 2px; border-radius: 8px; color: var(--text); }
+#calculator .cc-answer:not([disabled]):hover { background: var(--accent-soft); }
+#calculator .cc-answer[disabled] { cursor: inherit; }
+#calculator .cc-value { font-size: 28px; line-height: 38px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#calculator .cc-answer.live .cc-value { color: var(--text-2); font-weight: 600; }
+#calculator .cc-put { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; color: var(--accent); background: var(--accent-soft); }
+#calculator .cc-answer[disabled] .cc-put { display: none; }
+#calculator .cc-hint { min-height: 17px; font-size: 11.5px; line-height: 17px; text-align: right; color: var(--text-2); }
+#calculator.cc-wrong .cc-hint { color: #d13438; font-weight: 600; }
+#calculator .cc-pads { display: flex; gap: 10px; justify-content: center; }
+#calculator .cc-pad { display: grid; grid-template-columns: repeat(4, 56px); grid-auto-rows: 44px; gap: 6px; }
+#calculator .cc-sci { grid-template-columns: repeat(3, 56px); }
+#calculator .cc-key { border-radius: 10px; font-size: 18px; font-weight: 600; color: var(--text); background: var(--surface-2); font-variant-numeric: tabular-nums; }
+#calculator .cc-key.cc-fn { font-size: 15.5px; color: var(--text-2); }
+#calculator .cc-key.cc-angle { font-size: 12.5px; font-weight: 700; color: var(--accent); }
+#calculator .cc-key.cc-op { font-size: 21px; color: var(--accent); background: var(--accent-soft); }
+#calculator .cc-key.cc-eq { font-size: 21px; color: #fff; background: var(--accent); }
+#calculator .cc-key:hover { filter: brightness(.96); }
+#calculator .cc-key:active, #calculator .cc-key.down { transform: scale(.94); filter: brightness(.9); }
+#calculator button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+#calculator.cc-sent .cc-answer { animation: ccSent .35s ease-out; }
+@keyframes ccSent { 40% { background: var(--accent); } }
+#calculator .ct-resize {
+  position: absolute; right: 0; bottom: 0; width: calc(22px / var(--ct-s, 1)); height: calc(22px / var(--ct-s, 1));
+  cursor: nwse-resize; touch-action: none; opacity: .5; border-radius: 0 0 14px 0;
+  background: linear-gradient(135deg, transparent 45%, var(--text-2) 45%, var(--text-2) 52%, transparent 52%,
+    transparent 64%, var(--text-2) 64%, var(--text-2) 71%, transparent 71%, transparent 83%, var(--text-2) 83%, var(--text-2) 90%, transparent 90%);
+}
+/* a phone held upright has no room for both sets of keys side by side: the extra ones go above, five to a row */
+@media (max-width: 480px) {
+  #calculator .cc-pads { flex-direction: column; }
+  #calculator .cc-sci { grid-template-columns: repeat(5, 43.6px); grid-auto-rows: 38px; }
+  #calculator .cc-sci .cc-key { font-size: 13.5px; }
+  #calculator .cc-sci .cc-angle { font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { #calculator.cc-sent .cc-answer { animation: none; } }
+
 /* ---------------- the spinner wheel: a card like the class timer ---------------- */
 #spinnerWheel {
   position: absolute; z-index: 27; transform-origin: 0 0; width: 300px;
@@ -1883,6 +1971,21 @@ body.presenting #pagestrip { display: none; }
 .tip-text { margin: 6px 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .tip-actions { display: flex; gap: 8px; }
 .tip-actions .btn { flex: 1 1 0; min-height: 36px; }
+
+/* New in GazBoard (ui/news.js): a few words after an update */
+#newsCard { position: fixed; top: 60px; inset-inline-end: 14px; z-index: 55; width: 322px; max-width: calc(100vw - 28px); padding: 10px 8px 8px; border-radius: 14px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--stroke); box-shadow: var(--shadow-2); animation: news-in .32s cubic-bezier(.2,.8,.2,1); }
+#newsCard.go { opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; }
+.news-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 8px; font-size: 13px; }
+[dir="rtl"] .news-head { padding: 0 8px 6px 2px; }
+.news-x { border: 0; background: none; color: var(--text-2); padding: 7px; border-radius: 8px; display: flex; cursor: pointer; }
+.news-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; animation: news-in .34s both cubic-bezier(.2,.8,.2,1); animation-delay: calc(.09s * (var(--i) + 1)); }
+.news-row:hover, .news-row:focus-visible, .news-x:hover { background: var(--accent-soft); }
+.news-icon { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.news-words { min-width: 0; display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
+.news-words b { font-size: 13.5px; color: var(--text); }
+@keyframes news-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #newsCard, .news-row { animation: none; } }
 
 /* Voice notes (ui/voice.js): the bar while recording, and the little player above a note */
 .vn-bar {

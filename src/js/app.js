@@ -38,9 +38,13 @@ import { initPresentBar, syncPresentBar } from './ui/present.js';
 import { ClassTimer } from './ui/timer.js';
 import { Spotlight } from './ui/spotlight.js';
 import { SpinnerWheel } from './ui/spinner.js';
+import { Calculator } from './ui/calculator.js';
 import { PageStrip } from './ui/pagestrip.js';
 import { createPanels } from './ui/panels.js';
 import { Finder, Tips } from './ui/finder.js';
+import { WriteTogether } from './ui/live.js';
+import { News } from './ui/news.js';
+import { withoutWriters } from './live/who.js';
 import { VoiceNotes } from './ui/voice.js';
 import { showContextMenu, updateSelectionBar } from './ui/contextmenu.js';
 import { PhoneCard } from './ui/phonecard.js';
@@ -162,7 +166,11 @@ export const DEFAULT_SETTINGS = {
   syncOpenOnArrival: true,
   // Pictures go to the other device at board size (no longer than SEND_PICTURE_PX
   // on their long side) unless this is switched on. See picturesForSending().
-  syncFullPictures: false
+  syncFullPictures: false,
+  // Boards written on together with another device, and the copy kept here (see ui/live.js).
+  liveCopies: {},
+  // The version whose "New in GazBoard" card has been shown (see ui/news.js).
+  newsSeen: ''
 };
 
 /** The longest side a picture is sent at, unless full size is asked for. Sharp on a board even zoomed in. */
@@ -286,6 +294,7 @@ class App {
     this.panels = createPanels(this);
     this.finder = new Finder(this);    // Ctrl+K: every tool, setting and board from one box
     this.tips = new Tips(this);        // the light bulb of tips in the top bar
+    this.news = new News(this);        // the small "New in GazBoard" card after an update
     this.voice = new VoiceNotes(this); // voice notes: a short recording pinned to the board
     this.interaction = new Interaction(this);
     // Links to other boards show those boards' names and pictures: when the list changes, so do they.
@@ -318,6 +327,12 @@ class App {
       names: this.settings.spinnerNames, box: this.settings.spinnerBox, removeWinner: this.settings.spinnerRemove,
       onSave: (st) => { Object.assign(this.settings, { spinnerNames: st.names, spinnerBox: st.box, spinnerRemove: st.removeWinner }); this.saveSettings(); }
     });
+    // the calculator: a card too; only the answer you tap goes on the board
+    this.calculator = new Calculator(document.getElementById('stage'), {
+      saved: this.settings.calculator,
+      onSave: (st) => { this.settings.calculator = st; this.noteSettings(); },
+      onPut: (text, card) => this.putAnswer(text, card)
+    });
     // Picture from phone: a card with a QR code; desktop only (see ui/phonecard.js)
     this.phoneCard = new PhoneCard(this);
     // Record a lesson: voice and board together, made into a video afterwards (see lesson.js)
@@ -330,6 +345,8 @@ class App {
     // the board on screen is the one GazBoard opened on, not a stand-in about to be replaced.
     this.restoreLastBoard().finally(() => {
       this.startupSettled = true;
+      // not in a test run, where a card turning up by itself would be in somebody's way
+      this.appInfo().then((i) => { if (i && !i.smoke) this.news.start().catch(() => {}); }).catch(() => {});
       // boards whose 30 days in the Bin are up go for good, a little after the board is on screen
       setTimeout(() => { this.purgeBin(); }, 8000);
       // the board is drawn on the next frame; then the window can come up on it. A window not shown yet
@@ -368,6 +385,7 @@ class App {
   loadSettings() {
     try {
       const raw = localStorage.getItem('gazboard.settings') || localStorage.getItem('openboard.settings') || '{}';
+      this.firstRun = raw === '{}';
       const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
       if (s.eraserMode === 'stroke') s.eraserMode = 'object';   // pre-1.1 name
       // Text and notes were set in the sans face up to 1.13. Handwriting is the
@@ -414,6 +432,12 @@ class App {
     try { localStorage.setItem('gazboard.settings', JSON.stringify(this.settings)); } catch {}
     this.applyTheme();
     this.syncUI();
+    this.queueCatalogue();
+  }
+
+  /** The same, for something noted in passing that changes nothing on screen: no repaint of the whole board for it. */
+  noteSettings() {
+    try { localStorage.setItem('gazboard.settings', JSON.stringify(this.settings)); } catch { /* storage refused */ }
     this.queueCatalogue();
   }
 
@@ -585,6 +609,7 @@ class App {
    * than the ceiling; otherwise leave it to the ordinary pause.
    */
   onGestureEnd() {
+    this.live?.penUp();
     if (!this.settings.autosave || !this._unsaved) return;
     if (performance.now() - this._lastSaveAt > App.SAVE_CEILING) this.runSave();
     else this.autosave();
@@ -2086,6 +2111,55 @@ class App {
     this.beginTextEdit(o);
   }
 
+  /**
+   * A sum from the calculator, written on the board as ordinary text: beside the card, in view and on the
+   * paper, each one under the last. The tool in hand stays, and nothing is selected - the lesson goes on.
+   */
+  putAnswer(text, card) {
+    if (this.viewMode) { this.hintViewMode(); return false; }
+    const sf = this.surface, z = sf.cam.z, stage = sf.canvas.getBoundingClientRect();
+    const fontSize = this.worldSize(this.settings.textSize);
+    const o = { id: uid('t'), type: 'text', x: 0, y: 0, w: 0, h: 0, text, rotation: 0, color: this.settings.textColor, fontSize, align: 'left', valign: 'top', font: this.settings.textFont, background: 'none' };
+    const c = { l: card.left - stage.left, t: card.top - stage.top, r: card.right - stage.left, b: card.bottom - stage.top };
+    // where it may go, on screen: the window less its bars, and only the paper on a paper board
+    let room = { l: 20, t: 66, r: sf.width - 20, b: sf.height - 96 };
+    const sheets = pageRects(this.store.doc.pages);
+    if (sheets.length) {
+      const seen = sheets.map((r) => { const p = sf.cam.toScreen(r.x, r.y); return { l: Math.max(room.l, p.x + 12), t: Math.max(room.t, p.y + 12), r: Math.min(room.r, p.x + r.w * z - 12), b: Math.min(room.b, p.y + r.h * z - 12) }; })
+        .filter((r) => r.r - r.l > 60 && r.b - r.t > 30).sort((p, q) => (q.r - q.l) * (q.b - q.t) - (p.r - p.l) * (p.b - p.t));
+      if (seen.length) room = seen[0];
+    }
+    const widest = Math.max(80, Math.min(520, room.r - room.l));
+    Object.assign(o, this.textEditor.fitBox(o, text, widest / z), { wrapW: widest / z });
+    const w = o.w * z, hh = o.h * z;
+    // room is left for the longer sums to come, so they can all start on one line
+    const left = c.l - 28 - w, right = c.r + 28;
+    let x = left >= room.l ? Math.max(room.l, Math.min(left, c.l - 28 - 280)) : right + w <= room.r ? right : Math.max(room.l, Math.min(left, room.r - w));
+    x = Math.max(room.l, Math.min(x, room.r - w));      // on the paper, however far off the card is
+    let y = Math.max(room.t, Math.min(c.t + 48, room.b - hh));
+    // under the last answer, its left edge lined up with it, as sums are written - unless that one has been left behind
+    const last = this._lastAnswer && this.store.get(this._lastAnswer);
+    if (last && last.type === 'text') {
+      const p = sf.cam.toScreen(last.x, last.y + last.h);
+      if (p.x >= room.l - 1 && p.x < room.r && p.y >= room.t && p.y + 6 + hh <= room.b) {
+        y = p.y + 6;
+        if (p.x + w <= room.r && (p.x + w <= c.l - 8 || p.x >= c.r)) x = p.x;
+      }
+    }
+    // never on top of what is written already, nor behind the card: down until there is a gap for it
+    const card2 = { l: c.l, t: c.t, r: c.r, b: c.b };
+    const taken = this.store.objects.filter((q) => q.type !== 'image' && q.type !== 'page').map((q) => { const b = worldBounds(q), p = sf.cam.toScreen(b.x, b.y); return { l: p.x, t: p.y, r: p.x + b.w * z, b: p.y + b.h * z }; });
+    const gap = (from, to, blocks) => { for (let yy = from; yy + hh <= to; yy += 8) if (!blocks.some((q) => x < q.r && x + w > q.l && yy < q.b && yy + hh > q.t)) return yy; return null; };
+    const top = sheets.length ? room.t : 12;            // on a phone the only room is often above the card
+    y = gap(y, room.b, [...taken, card2]) ?? gap(top, room.b, [...taken, card2]) ?? gap(y, room.b, taken) ?? y;
+    const at = { x, y };
+    const wp = sf.cam.toWorld(at.x, at.y);
+    o.x = wp.x; o.y = wp.y;
+    this.store.add(o, 'calculator');
+    this._lastAnswer = o.id;
+    return true;
+  }
+
   addTable() {
     const view = this.surface.cam.viewport(this.surface.width, this.surface.height);
     const w = 640, hh = 360;
@@ -2266,6 +2340,12 @@ class App {
     return true;
   }
 
+  /** Wait for the pen, finger or mouse over the board to rest a moment (half a minute at most). For work that can wait. */
+  async handStill(rest = 300) {
+    const until = performance.now() + 30000;
+    while (performance.now() - (this.surface?.handAt ?? -1e9) < rest && performance.now() < until) await new Promise((r) => setTimeout(r, 60));
+  }
+
   /* ---- which boards link here ---- */
 
   /*
@@ -2280,9 +2360,14 @@ class App {
     const index = this._linkIndex || (this._linkIndex = new Map());
     const here = new Set(list.map((b) => b.id));
     for (const id of [...index.keys()]) if (!here.has(id)) index.delete(id);
+    // where the app can say which boards have links at all (the desktop), the others are never opened
+    let linkers = null;
+    if (window.board.boards.linkers) { try { linkers = new Set(await window.board.boards.linkers()); } catch { linkers = null; } }
     for (const b of list) {
       const was = index.get(b.id);
       if (was && was.modified === b.modified) continue;
+      if (linkers && !linkers.has(b.id)) { index.set(b.id, { modified: b.modified, refs: [] }); continue; }
+      await this.handStill();                    // opening a board takes a moment: never under a moving pen
       let refs = [];
       try { const data = await window.board.boards.load(b.id); refs = linkedRefs(data?.objects); } catch { refs = []; }
       index.set(b.id, { modified: b.modified, refs });
@@ -2976,6 +3061,7 @@ class App {
       case 'view.stopPresenting': this.stopPresenting(); break;
       case 'timer.open': this.timer.toggle(); break;
       case 'spinner.open': this.spinner.toggle(); break;
+      case 'calc.open': this.calculator.toggle(); break;
       case 'spotlight': {
         const on = this.spotlight.toggle();
         if (on && !(this.settings.hintsSeen || {}).spotlight) {
@@ -3285,7 +3371,7 @@ class App {
     const ids = new Map();
     const made = Date.now();
     // a copy is made now, not when the thing it copies was: the replay shows it arriving now
-    const copies = objs.map((o) => { const c = this.cloneWithOffset(o, dx, dy); c.at = made; ids.set(o.id, c.id); return c; });
+    const copies = objs.map((o) => { const c = this.cloneWithOffset(o, dx, dy); c.at = made; delete c.by; ids.set(o.id, c.id); return c; });
     for (const c of copies) {
       if (!c.attachedTo) continue;
       if (ids.has(c.attachedTo)) c.attachedTo = ids.get(c.attachedTo);
@@ -4917,7 +5003,7 @@ class App {
    */
   loadBoardFonts() {
     if (this._boardFonts) return this._boardFonts;
-    const done = () => { this.surface?.repaintAll?.(); return true; };
+    const done = () => { this.repaintWords(); return true; };
     try {
       if (!document.fonts?.load) return (this._boardFonts = Promise.resolve(false));
       const sample = 'Aa \u0141\u0142';
@@ -4937,12 +5023,27 @@ class App {
     return this._boardFonts;
   }
 
+  /**
+   * A typeface has arrived: paint the board again, if there is a word on it.
+   * Handwriting and pictures look the same in every typeface, and on a full
+   * board painting it all again costs the first second after opening.
+   */
+  repaintWords() {
+    const doc = this.store?.doc;
+    if (doc && doc.order.length && !doc.pages.length) {
+      let words = false;
+      for (const id of doc.order) { const o = doc.objects[id]; if (o && o.type !== 'stroke' && o.type !== 'image') { words = true; break; } }
+      if (!words) return;
+    }
+    this.surface?.repaintAll?.();
+  }
+
   loadEmojiFont() {
     try {
       if (!document.fonts?.load) return;
       document.fonts.load('100px "GazBoard Emoji"', '\u2705').then(() => {
         forgetEmojiMetrics();
-        this.surface.repaintAll();
+        this.repaintWords();
       }).catch(() => {});
     } catch { /* no font loading here; the system emoji still draw */ }
   }
@@ -5113,7 +5214,7 @@ class App {
     window.addEventListener('resize', () => this.textEditor.reposition());
     // Going full screen, or turning a tablet round, while presenting: keep the
     // page filling the screen.
-    window.addEventListener('resize', () => { if (this.presenting) this.presentFit(); this.timer?.place(); });
+    window.addEventListener('resize', () => { if (this.presenting) this.presentFit(); this.timer?.place(); if (this.calculator?.visible) { this.calculator.fit(); this.calculator.place(); } });
     /*
      * Leaving full screen by any route - Escape, F11, the system's own button -
      * ends presenting too. Staying in a chrome-less board inside an ordinary
@@ -5412,6 +5513,7 @@ class App {
     this.syncStatus = null;
     this._incoming = [];
     this._incomingBusy = false;
+    this.live = new WriteTogether(this);
 
     window.board.sync.onPeers((peers) => {
       this.syncPeers = Array.isArray(peers) ? peers : [];
@@ -6316,6 +6418,7 @@ class App {
   }
 
   async sendBoardDoc(peer, doc, { shrunk = false } = {}) {
+    doc = withoutWriters(doc);          // who wrote what belongs to the board it happened on, seen from this side
     if (!shrunk) doc = await this.picturesForSending(doc);
     // Pictures travel inside the board, because the other machine has no copy
     // of this one's assets folder. A board of imported pages can therefore be

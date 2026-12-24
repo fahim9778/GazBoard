@@ -15,6 +15,12 @@ const node = createSyncNode({
     get: (id) => devices.get(id), set: (id, rec) => devices.set(id, rec),
     remove: (id) => devices.delete(id), all: () => [...devices.values()]
   },
+  // what a page would answer: an echo, or an answer held back for a while
+  onLive: async ({ message, from }) => {
+    if (message.k === 'silent') return null;
+    if (message.hold) await new Promise((r) => setTimeout(r, message.hold));
+    return { echo: message, from };
+  },
   onBoard: async (msg) => { incoming.push(msg); return outcome; }
 });
 const handlers = {
@@ -22,6 +28,7 @@ const handlers = {
   pairing: (args) => node.beginPairing(args),
   pair: ({ peer, code }) => node.pairWith(peer, code),
   send: ({ peer, board }) => node.send(peer, board),
+  live: ({ peer, message }) => node.live(peer, message, 10000).then((reply) => ({ reply }), (e) => ({ error: e.message, final: e.final || null })),
   stillPaired: (peer) => node.stillPaired(peer),
   unpair: (id) => node.unpair(id),
   devices: () => node.pairedDevices(),

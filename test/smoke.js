@@ -3460,6 +3460,192 @@ async function run(win, app) {
     JSON.stringify(job.menu) === JSON.stringify(['pen', null]) && job.eraseWin === 'eraser' && job.tail === 'eraser'
       && job.options === 'erase,lasso,laser,undo,lastPen,menu' && job.saved === 'lasso', JSON.stringify(job));
 
+  /* ---- the pen's eraser end never writes ---- */
+  const tailEnd = await js(`
+    const a = window.app, it = a.interaction, sf = a.surface, rect = sf.canvas.getBoundingClientRect(), s = a.settings;
+    const keep = { mode: s.eraserMode, size: s.eraserSize, hold: s.penHold };
+    s.eraserMode = 'partial'; s.eraserSize = 30;
+    a.setTool('pen'); a.store.clear(); sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1;
+    const ev = (x, y, buttons, button = -1, id = 71) => ({ clientX: rect.left + x, clientY: rect.top + y, pointerId: id, pointerType: 'pen', button, buttons, pressure: buttons ? .5 : 0, preventDefault() {}, stopPropagation() {} });
+    const reset = () => { it.cancelHold(); it.action = null; it.actionId = null; it.pointers.clear(); it._tailUp = null; };
+    const line = (id) => { const pts = []; for (let i = 0; i <= 40; i++) pts.push({ x: 300 + i * 8, y: 300, p: .5 });
+      a.store.clear(); a.store.add({ id, type: 'stroke', tool: 'pen', color: '#201f1e', width: 4, effect: 'none', rotation: 0, points: pts, bbox: { x: 300, y: 300, w: 320, h: 1 } }, 'x'); };
+    // what is left of the line, as the x ranges still inked; and any ink that was not part of it
+    const left = () => { const o = a.store.objects; const st = o.filter((q) => q.type === 'stroke');
+      return { strokes: st.length, at400: st.some((q) => q.points.some((p) => Math.abs(p.x - 400) < 12)), at316: st.some((q) => q.points.some((p) => Math.abs(p.x - 316) < 10)), off: st.some((q) => q.points.some((p) => Math.abs(p.y - 300) > 3)) }; };
+    const r = {}, count = () => a.store.undoStack ? a.store.undoStack.length : -1;
+    // the first reports still say "tip", then the pen says it is the eraser end (same pointer, then a new one)
+    for (const [name, id2] of [['same', 71], ['newId', 72]]) {
+      reset(); line('t-' + name); const u = count();
+      it.onDown(ev(310, 300, 1, 0)); it.onMove(ev(318, 304, 1)); it.onMove(ev(330, 300, 1)); it.onMove(ev(345, 300, 32, -1, id2));
+      const mid = it.action && it.action.type, wet = !!sf.wet;
+      for (let x = 350; x <= 460; x += 10) it.onMove(ev(x, 300, 32, -1, id2));
+      it.onUp(ev(460, 300, 0, 5, id2));
+      r[name] = { mid, wet, ...left(), idle: !it.action && !it.pointers.size, steps: count() - u };
+      a.command('undo'); r[name].undone = left().at400 && left().at316;
+    }
+    // it says so on the very next report
+    reset(); line('t-next'); it.onDown(ev(310, 300, 1, 0)); for (let x = 320; x <= 460; x += 10) it.onMove(ev(x, 300, 32)); it.onUp(ev(460, 300, 0, 5)); r.next = { ...left(), idle: !it.action };
+    // the lift of real writing went missing during the flip: the writing stays, the rubbing starts
+    for (const [name, id2, down] of [['lostMove', 71, false], ['lostDown', 71, true], ['lostDownNewId', 72, true]]) {
+      reset(); line('t-' + name);
+      it.onDown(ev(310, 400, 1, 0)); it.onMove(ev(340, 420, 1)); it.onMove(ev(380, 400, 1)); await new Promise((q) => setTimeout(q, 180));
+      if (down) it.onDown(ev(380, 300, 32, 5, id2));
+      for (let x = 380; x <= 460; x += 10) it.onMove(ev(x, 300, 32, -1, id2));
+      it.onUp(ev(460, 300, 0, 5, id2)); r[name] = { ...left(), idle: !it.action && !it.pointers.size };
+    }
+    // rubbing back and forth: the end lifts for a blink and comes down again as a "tip"
+    reset(); line('t-again');
+    it.onDown(ev(310, 300, 32, 5)); it.onMove(ev(340, 300, 32)); it.onUp(ev(340, 300, 0, 5));
+    it.onDown(ev(350, 300, 1, 0)); r.again = { act: it.action && it.action.type }; for (let x = 360; x <= 460; x += 10) it.onMove(ev(x, 300, 1)); it.onUp(ev(460, 300, 0, 0)); Object.assign(r.again, left());
+    // ...but turned back over, the tip writes
+    reset(); line('t-tip'); it.onDown(ev(310, 300, 32, 5)); it.onUp(ev(312, 300, 0, 5)); await new Promise((q) => setTimeout(q, 320));
+    it.onDown(ev(350, 400, 1, 0)); r.tip = it.action && it.action.type; it.onMove(ev(380, 400, 1)); it.onUp(ev(380, 400, 0, 0)); r.tipInk = left().off;
+    // ordinary writing is never touched, and Windows' press-and-hold menu does not end a rub half way
+    reset(); line('t-hold'); it.onDown(ev(310, 300, 32, 5)); it.onMove(ev(400, 300, 32)); it._lastDownType = 'pen'; a.radial?.close?.();
+    const cm = new MouseEvent('contextmenu', { clientX: rect.left + 400, clientY: rect.top + 500, cancelable: true }); sf.canvas.dispatchEvent(cm);
+    r.menu = { act: it.action && it.action.type, ring: !!a.radial?.open }; a.radial?.close?.(); if (it.action && it.action.type === 'erase') it.onUp(ev(400, 300, 0, 5)); a.command('undo'); r.menu.undone = left().at400;
+    Object.assign(s, { eraserMode: keep.mode, eraserSize: keep.size, penHold: keep.hold });
+    a.store.clear(); reset(); a.hideMenus(); a.penSeenThisSession = false; it._penAt = 0; it._penSp = null; it._mouseSp = null; a.setTool('select');
+    return r;
+  `);
+  const tailOk = (q) => q.mid === 'erase' && !q.wet && !q.at400 && !q.at316 && !q.off && q.idle && q.undone;
+  check('pen turned over: if its first touch still says "tip", it becomes the eraser at once and leaves no ink',
+    tailOk(tailEnd.same), JSON.stringify(tailEnd.same) + ' (wanted mid erase, wet false, nothing at 400 or 316, no stray ink, idle after, one undo brings it back)');
+  check('pen turned over: the same when it says so on the very next report', tailEnd.next.strokes === 1 && !tailEnd.next.at400 && !tailEnd.next.at316 && tailEnd.next.idle, JSON.stringify(tailEnd.next));
+  check('pen turned over: the same when Windows gives the eraser end a new pointer number half way',
+    tailOk(tailEnd.newId), JSON.stringify(tailEnd.newId));
+  check('pen turned over while the lift of the last word went missing: the word stays and the rub erases',
+    [tailEnd.lostMove, tailEnd.lostDown, tailEnd.lostDownNewId].every((q) => q.off && !q.at400 && q.at316 && q.idle),
+    JSON.stringify([tailEnd.lostMove, tailEnd.lostDown, tailEnd.lostDownNewId]) + ' (wanted the word (off) kept, 400 rubbed out, 316 left, idle after)');
+  check('pen turned over: rubbing back and forth keeps erasing through a blink off the glass',
+    tailEnd.again.act === 'erase' && !tailEnd.again.at400 && !tailEnd.again.off, JSON.stringify(tailEnd.again));
+  check('pen turned back: the tip writes as always', tailEnd.tip === 'draw' && tailEnd.tipInk === true, JSON.stringify({ tip: tailEnd.tip, ink: tailEnd.tipInk }));
+  check('a system right-click in the middle of a rub does not end it, and undo brings the ink back',
+    tailEnd.menu.act === 'erase' && !tailEnd.menu.ring && tailEnd.menu.undone, JSON.stringify(tailEnd.menu));
+
+  /* ---- the calculator (8.0): the arithmetic ---- */
+  const randomSums = (() => {
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = [];
+    const n = () => (rnd() < .4 ? (rnd() * 100 + .01).toFixed(2) : String(1 + Math.floor(rnd() * 50)));
+    for (let i = 0; i < 2000; i++) { let s = n(); for (let j = 0; j < 4; j++) s += '+-*/'[Math.floor(rnd() * 4)] + (rnd() < .25 ? '(' + n() + '+' + n() + ')' : n()); out.push([s, Function('return ' + s)()]); }
+    return out;
+  })();
+  const sums = await js(`
+    const { evaluate, format } = await import('app://board/js/core/calc.js');
+    const T = ['sin⁻¹(', 'cos⁻¹(', 'tan⁻¹(', 'sin(', 'cos(', 'tan(', 'ln(', 'log(', '√('];
+    const keys = (s) => { const o = []; s = s.replace(/-/g, '−').replace(/\\*/g, '×').replace(/\\//g, '÷'); while (s) { const f = T.find((x) => s.startsWith(x)); o.push(f || s[0]); s = s.slice((f || s[0]).length); } return o; };
+    const run = (s, deg = true) => { try { const r = format(evaluate(keys(s), { deg })); return (r.same ? '' : '~') + r.text; } catch (e) { return '!' + (e.code || e.message); } };
+    const want = { '0.1+0.2': '0.3', '2+3*4': '14', '5/0': '!zero', '0.3-0.1*3': '0', '1/3': '~0.3333333333', '1/3*3': '1', '-3²': '−9', '(-3)²': '9', '2^3^2': '512', '2^-2': '0.25', '8^(2/3)': '4',
+      '√(16)': '4', '√(2)*√(2)-2': '0', '√(-4)': '!real', '200+10%': '220', '200-10%': '180', '200*10%': '20', '200+2*10%': '200.2', 'sin(30)': '0.5', 'cos(60)': '0.5', 'tan(45)': '1', 'tan(90)': '!undefined', 'sin(180)': '0',
+      'cos(90)': '0', 'sin(45)': '~0.7071067812', 'sin⁻¹(0.5)': '30', 'log(1000)': '3', 'log(0)': '!log', '5!': '120', '171!': '!big', '2.5!': '!factorial', '2π': '~6.283185307', '3(4+5)': '27', '(2+3': '5', '2+': '!sum', '0^0': '!undefined',
+      '4.35*100': '435', '1.005*1000': '1005', '1/1000000000000': '1 × 10⁻¹²', '10^15-1': '999999999999999', '9^999999': '!big', '4*-2': '−8' };
+    const bad = Object.entries(want).map(([s, w]) => [s, run(s), w]).filter(([, g, w]) => g !== w);
+    if (run('sin(π)', false) !== '0') bad.push(['sin(π) in radians', run('sin(π)', false), '0']);
+    // two thousand sums against the computer's own numbers, which are right to fifteen places or so
+    let off = null;
+    for (const [s, w] of ${JSON.stringify(randomSums)}) { const v = evaluate(keys(s)), g = v.n !== undefined ? Number(v.n) / Number(v.d) : v.f; if (Math.abs(g - w) > 1e-9 * Math.max(1, Math.abs(w))) { off = [s, g, w]; break; } }
+    return { bad, off, n: Object.keys(want).length };
+  `);
+  check('calculator: ' + sums.n + ' sums a class would try come out right, 0.1 + 0.2 and 5 ÷ 0 among them', !sums.bad.length, 'wrong [sum, got, wanted]: ' + JSON.stringify(sums.bad));
+  check('calculator: two thousand random sums agree with the computer\'s own arithmetic', !sums.off, JSON.stringify(sums.off));
+
+  /* ---- the calculator: the card ---- */
+  const calcCard = await js(`
+    const a = window.app, c = a.calculator, sf = a.surface, s = a.settings, wait = (ms) => new Promise((q) => setTimeout(q, ms)), r = {};
+    const keep = { calculator: s.calculator, tool: a.tool }; a.newBoard(true); a.setTool('pen'); sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1; a.setSelection([]);
+    if (c.visible) c.close(); a._lastAnswer = null; c.keys = []; c.done = null; c.more = false; c.rad = false; c.box = { x: 0, y: 70, scale: 1, placed: false };
+    a.command('calc.open');
+    const el = () => document.getElementById('calculator'), key = (k) => el().querySelector('[data-key="' + CSS.escape(k) + '"]');
+    const press = (list) => { for (const k of list) { const b = key(k); if (!b) throw new Error('no key ' + k); b.click(); } };
+    const screen = () => [el().querySelector('.cc-sum').textContent, el().querySelector('.cc-value').textContent, el().querySelector('.cc-hint').textContent];
+    const texts = () => a.store.objects.filter((o) => o.type === 'text');
+    const stage = sf.canvas.getBoundingClientRect();
+    r.inside = (() => { const b = el().getBoundingClientRect(); return b.left >= stage.left && b.right <= stage.right && b.top >= stage.top && b.bottom <= stage.bottom ? true : JSON.stringify(b); })();
+    press(['1', '2', '×', '8']); r.live = screen(); press(['equals']); r.done = screen();
+    el().querySelector('.cc-answer').click();
+    r.text = texts().map((o) => o.text); r.tool = a.tool; r.sel = sf.selection.size;
+    const box = (o) => { const p = sf.cam.toScreen(o.x, o.y); return { l: p.x + stage.left, t: p.y + stage.top, r: p.x + stage.left + o.w * sf.cam.z, b: p.y + stage.top + o.h * sf.cam.z }; };
+    const hits = (p, q) => p.l < q.right && p.r > q.left && p.t < q.bottom && p.b > q.top;
+    r.under = hits(box(texts()[0]), el().getBoundingClientRect());
+    press(['+', '4', 'equals']); r.goesOn = c.line(); el().querySelector('.cc-answer').click();
+    const [one, two] = texts(); r.stacked = !!two && Math.abs(one.x - two.x) < 1 && two.y >= one.y + one.h - 1 && two.y < one.y + one.h * 2;
+    a.command('undo'); r.undone = texts().length;
+    // a longer sum, and writing already in the way: nothing is covered, nothing goes under the card
+    press(['clear', '1', '2', '3', '4', '5', '+', '6', '7', '8', '9', '0', '+', '1', '1', '1', '1', '1', 'equals']); c.put(); press(['clear', '2', '+', '2', 'equals']); c.put(); c.put();
+    { const all = texts().map(box), over = []; all.forEach((p, i) => { if (hits(p, el().getBoundingClientRect())) over.push([i, 'card']); all.forEach((q, k) => { if (k > i && p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t) over.push([i, k]); }); }); r.over = over; r.count = all.length; }
+    // on paper the answer lands on the paper
+    a.newBoard(true); await a.setPageSize('a4'); await wait(120); r.pages = a.store.doc.pages.length; a._lastAnswer = null; c.put();
+    { const at = c.box.x, spots = []; for (const x of [stage.width - el().offsetWidth - 4, 4, at]) { c.box.x = x; c.place(); a._lastAnswer = null; c.put(); }
+      const rect = a.interaction.sheetAt({ x: 0, y: 0 }); for (const o of texts()) spots.push(!!rect && o.x >= rect.x && o.y >= rect.y && o.x + o.w <= rect.x + rect.w + 1 && o.y + o.h <= rect.y + rect.h + 1 ? true : [o.x, o.y, o.w, o.h, rect, sf.cam.z].map((v) => JSON.stringify(v)).join(' '));
+      r.sheet = spots.length === 4 && spots.every((q) => q === true) ? true : spots; }
+    a.newBoard(true); a.setTool('pen'); sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1;
+    // mending a sum, changing an operation, brackets, what cannot be typed
+    press(['clear', '7', '+', '×', '3', 'back', '5', 'equals']); r.mend = c.line();
+    press(['clear', 'brackets', '2', '+', '3', 'brackets', '×', '4', 'equals']); r.brackets = c.line();
+    press(['clear', '×', '%', '0', '0', '5', '.', '.', '5', 'equals']); r.tidy = c.line();
+    press(['clear', '5', '÷', '0', 'equals']); r.zero = [screen(), el().querySelector('.cc-answer').disabled]; const before = texts().length; c.put(); r.zeroPuts = texts().length - before;
+    press(['back', '2', 'equals']); r.afterError = c.line();
+    // more keys: the same card, degrees and radians
+    el().querySelector('.cc-fx').click(); press(['clear', 'sin(', '3', '0', 'equals']); r.sin = c.line(); key('angle').click(); r.rad = [c.line(), key('angle').textContent]; key('angle').click();
+    press(['clear', '√(', '9', 'equals']); r.root = c.line(); press(['clear', '2', '^', '1', '0', 'equals']); r.power = c.line();
+    press(['clear', '1', '÷', '3', 'equals']); r.third = c.line();
+    r.insideMore = (() => { const b = el().getBoundingClientRect(); return b.left >= stage.left && b.right <= stage.right && b.top >= stage.top && b.bottom <= stage.bottom ? true : JSON.stringify(b); })();
+    const cut = [...el().querySelectorAll('.cc-key, .cc-fx, .cc-close')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent); r.cut = cut;
+    // the keyboard: the card's while it has it, the board's again after a press on the board
+    const type = (k, o = {}) => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
+    press(['clear']); el().focus(); for (const k of ['6', '*', '7', 'Enter']) type(k); r.typed = c.line(); r.toolStill = a.tool;
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); r.letGo = !el().contains(document.activeElement);
+    // nothing of it is in the board, it outlasts a board switch, and how it was left is remembered
+    r.notInBoard = !JSON.stringify(a.store.toJSON()).includes('cc-') ; a.newBoard(true); r.stays = !!el() && c.line() === '6 × 7 = 42';
+    r.saved = JSON.parse(localStorage.getItem('gazboard.settings')).calculator;
+    // View mode changes nothing on the board
+    a.toggleViewMode(); const v0 = a.store.objects.length; c.put(); r.view = a.store.objects.length - v0; a.toggleViewMode();
+    el().focus(); type('Escape'); r.esc = !el();
+    s.calculator = keep.calculator; a.noteSettings(); c.more = false; c.keys = []; c.done = null; c.box.placed = false; a.newBoard(true); a.setTool('select'); a.hideMenus(); await wait(30);
+    return r;
+  `);
+  check('calculator: it opens on screen, shows the answer as you type, and = finishes the sum', calcCard.inside === true && calcCard.live[1] === '= 96' && calcCard.done[0] === '12 × 8' && calcCard.done[1] === '= 96', JSON.stringify([calcCard.inside, calcCard.live, calcCard.done]));
+  check('calculator: tapping the answer writes "12 × 8 = 96" beside the card, with the pen still in hand and nothing selected',
+    JSON.stringify(calcCard.text) === '["12 × 8 = 96"]' && !calcCard.under && calcCard.tool === 'pen' && calcCard.sel === 0, JSON.stringify([calcCard.text, 'under the card: ' + calcCard.under, calcCard.tool, calcCard.sel]));
+  check('calculator: the next sum carries on from the answer, goes under the last one, and one undo takes it back', calcCard.goesOn === '96 + 4 = 100' && calcCard.stacked && calcCard.undone === 1, JSON.stringify([calcCard.goesOn, calcCard.stacked, calcCard.undone]));
+  check('calculator: answers never land on one another, on writing or under the card, and on a paper board they land on the paper', calcCard.count === 4 && !calcCard.over.length && calcCard.sheet === true, JSON.stringify([calcCard.count, calcCard.over, calcCard.sheet, 'sheets ' + calcCard.pages]));
+  check('calculator: a sum can be mended, and keys that make no sense are left out', calcCard.mend === '7 × 5 = 35' && calcCard.brackets === '(2 + 3) × 4 = 20' && calcCard.tidy === '5.5', JSON.stringify([calcCard.mend, calcCard.brackets, calcCard.tidy]));
+  check('calculator: 5 ÷ 0 says why, puts nothing on the board, and can be mended', calcCard.zero[0][1] === '' && calcCard.zero[0][2].length > 5 && calcCard.zero[1] && calcCard.zeroPuts === 0 && calcCard.afterError === '5 ÷ 2 = 2.5', JSON.stringify([calcCard.zero, calcCard.zeroPuts, calcCard.afterError]));
+  check('calculator: the extra keys fit on screen, and angles say degrees or radians', calcCard.insideMore === true && !calcCard.cut.length && calcCard.sin === 'sin(30°) = 0.5' && calcCard.rad[0] === 'sin(30 rad) ≈ −0.9880316241' && calcCard.rad[1] === 'RAD', JSON.stringify([calcCard.insideMore, calcCard.cut, calcCard.sin, calcCard.rad]));
+  check('calculator: roots and powers are written as by hand, and a rounded answer says ≈', calcCard.root === '√9 = 3' && calcCard.power === '2¹⁰ = 1024' && calcCard.third === '1 ÷ 3 ≈ 0.3333333333', JSON.stringify([calcCard.root, calcCard.power, calcCard.third]));
+  check('calculator: number keys are the card\'s only until you go back to the board', calcCard.typed === '6 × 7 = 42' && calcCard.toolStill === 'pen' && calcCard.letGo && calcCard.esc, JSON.stringify([calcCard.typed, calcCard.toolStill, calcCard.letGo, calcCard.esc]));
+  check('calculator: it is never part of the board, outlasts a board switch, is remembered, and View mode changes nothing', calcCard.notInBoard && calcCard.stays && calcCard.saved && calcCard.saved.more === true && calcCard.view === 0, JSON.stringify([calcCard.notInBoard, calcCard.stays, calcCard.saved, calcCard.view]));
+
+  /* ---- opening GazBoard: nothing heavy under the pen (8.0) ---- */
+  const calm = await js(`
+    const a = window.app, B = window.board.boards, sf = a.surface, r = {}, wait = (ms) => new Promise((q) => setTimeout(q, ms));
+    a.newBoard(true); await a.persist({ force: true }); const target = a.store.doc.id, blank = a.store.toJSON();
+    const mk = (id, objects) => ({ ...blank, id, name: id, objects });
+    const ink = (id) => ({ id, type: 'stroke', tool: 'pen', color: '#201f1e', width: 2, effect: 'none', rotation: 0, points: [{ x: 0, y: 0, p: .5 }, { x: 9, y: 9, p: .5 }], bbox: { x: 0, y: 0, w: 9, h: 9 } });
+    for (let i = 0; i < 6; i++) await B.save({ id: 'calm-ink' + i, json: JSON.stringify(mk('calm-ink' + i, [ink('i' + i)])), setLast: false });
+    await B.save({ id: 'calm-card', json: JSON.stringify(mk('calm-card', [{ id: 'k', type: 'boardlink', x: 0, y: 0, w: 200, h: 120, rotation: 0, board: { id: target, name: 'x' } }])), setLast: false });
+    await B.save({ id: 'calm-words', json: JSON.stringify(mk('calm-words', [{ id: 'w', type: 'text', x: 0, y: 0, w: 200, h: 40, rotation: 0, fontSize: 20, text: 'see @[x](b:' + target + ')' }])), setLast: false });
+    await B.list();          // the list comes first, always: it is what fills the index
+    r.linkers = (await B.linkers()).filter((id) => id.startsWith('calm-')).sort();
+    const list = await B.list(); r.again = (await B.linkers()).filter((id) => id.startsWith('calm-')).sort();
+    a._linkIndex = null; const from = (await a.boardsLinkingHere(target)).map((b) => b.id).filter((id) => id.startsWith('calm-')).sort(); r.from = from;
+    r.opened = [...a._linkIndex.keys()].length; r.boards = list.length;
+    // a hand moving over the board holds back work that can wait
+    sf.handAt = performance.now(); const t0 = performance.now(); await a.handStill(200); r.waited = Math.round(performance.now() - t0);
+    // a typeface arriving repaints words, never a board of handwriting alone; noting a setting repaints nothing
+    let n = 0; const was = sf.repaintAll; sf.repaintAll = function () { n++; return was.call(this); };
+    await a.loadBoard(mk('calm-ink0', [ink('i0')]), { claimed: true, silent: true }); await wait(50); n = 0; a.repaintWords(); r.inkOnly = n;
+    a.store.add({ id: 'zz', type: 'text', x: 0, y: 0, w: 80, h: 30, rotation: 0, fontSize: 20, text: 'hello' }); n = 0; a.repaintWords(); r.withWords = n; n = 0; a.noteSettings(); r.noted = n;
+    sf.repaintAll = was;
+    a.newBoard(true); for (const b of list) if (String(b.id).startsWith('calm-')) await B.remove(b.id);
+    return r;
+  `);
+  const CALM = JSON.stringify(['calm-card', 'calm-words']);
+  check('finding the boards that link here opens only boards with a link in them, and still finds every one', JSON.stringify(calm.linkers) === CALM && JSON.stringify(calm.again) === CALM && JSON.stringify(calm.from) === CALM, JSON.stringify(calm));
+  check('work that can wait, waits until the hand over the board has rested', calm.waited >= 180 && calm.waited < 1500, 'waited ' + calm.waited + ' ms (wanted about 200)');
+  check('a typeface arriving, or a setting noted, does not paint a board of handwriting again; words are repainted', calm.inkOnly === 0 && calm.withWords === 1 && calm.noted === 0, JSON.stringify([calm.inkOnly, calm.withWords, calm.noted]));
+
   /* ---- my templates (7.2) ---- */
   const mineT = await js(`
     const a = window.app, sf = a.surface, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23684,6 +23870,345 @@ module.exports.run = async (win, app) => {
       !hr.ctrlShiftR.prevented && !hr.ctrlShiftR.rulerChanged && !hr.ctrlF5.prevented && !hr.ctrlF5.presenting, JSON.stringify(hr));
     check('and Ctrl+R still brings the ruler, F5 still presents',
       hr.ctrlR.prevented && hr.ctrlR.rulerChanged && hr.f5.prevented && hr.f5.presenting, JSON.stringify(hr));
+  }
+
+  {
+  /* ---- writing together: two boards, one bad line, and everybody doing everything at once (live/) ---- */
+  const together = await js(`
+    const { Store } = await import('app://board/js/core/store.js');
+    const { LiveLink } = await import('app://board/js/live/link.js');
+    const { LiveSession } = await import('app://board/js/live/session.js');
+    const O = await import('app://board/js/live/ops.js');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const plain = (d) => JSON.stringify({ n: d.name, b: d.background, p: d.pages, o: d.order, x: d.order.map((id) => d.objects[id]) }, (k, v) => {
+      if (k === 'at') return undefined;
+      if (v && typeof v === 'object' && !Array.isArray(v)) { const n = {}; for (const q of Object.keys(v).sort()) if (v[q] !== undefined) n[q] = v[q]; return n; }
+      return v; });
+    // a pair of devices joined by a line that is slow, loses questions and loses answers
+    const pair = async (seed, { loss = 0.15, slow = 12 } = {}) => {
+      let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      const A = new Store(), B = new Store(), net = { down: false, asked: 0 };
+      for (let i = 0; i < 12; i++) A.add({ id: 'base' + i, type: 'shape', kind: 'rect', x: i * 10, y: 0, w: 50, h: 50, rotation: 0, stroke: '#000', fill: 'none', lineWidth: 2 });
+      let guest = null, host = null, link2 = null, got = null;
+      const link1 = new LiveLink({ sid: 's', hold: 300, quiet: 400, onMessage: (m) => host.receive(m),
+        request: async (q) => {
+          net.asked++;
+          await wait(rnd() * slow);
+          if (net.down || rnd() < loss) throw new Error('lost on the way there');
+          const r = await link2.handle(JSON.parse(JSON.stringify(q)));
+          await wait(rnd() * slow);
+          if (net.down || rnd() < loss) throw new Error('lost on the way back');
+          return JSON.parse(JSON.stringify(r));
+        } });
+      link2 = new LiveLink({ sid: 's', hold: 300, quiet: 400, onMessage: (m) => {
+        if (m.t === 'start') { got = { ...m.board, objects: [] }; } else if (m.t === 'part') got.objects.push(...m.objects); else if (m.t === 'go') { B.load(got); guest = new LiveSession({ role: 'guest', store: B, send: (x) => link2.send(x), checkAfter: 60 }); guest.attach(); }
+        else guest.receive(m);
+      } });
+      host = new LiveSession({ role: 'host', store: A, send: (x) => link1.send(x), checkAfter: 60 });
+      host.begin(A.toJSON());
+      link1.start();
+      for (let i = 0; i < 300 && !guest; i++) await wait(10);
+      const quiet = async () => { for (let i = 0; i < 1500; i++) { if (!link1.out.length && !link2.out.length && !host.inbox.length && !guest.inbox.length && !guest.pending.length) { await wait(30); if (!link1.out.length && !link2.out.length && !guest.pending.length) return true; } await wait(10); } return false; };
+      const stop = () => { host.detach(); guest.detach(); link1.end(); link2.end(); };
+      return { A, B, host, get guest() { return guest; }, link1, link2, net, rnd, quiet, stop };
+    };
+    // one thing a person might do
+    let made = 0;
+    const act = (st, rnd, who) => {
+      const ids = st.doc.order, any = () => ids[Math.floor(rnd() * ids.length)], k = rnd();
+      if (k < 0.34 || ids.length < 4) st.add({ id: who + (++made), type: 'stroke', tool: 'pen', color: '#000', width: 4, effect: 'none', points: [{ x: made, y: 1, p: .5 }, { x: made + 9, y: 9, p: .5 }], bbox: { x: made, y: 1, w: 9, h: 8 }, rotation: 0 });
+      else if (k < 0.44) st.remove([any(), any()]);
+      else if (k < 0.56) st.update(any(), { x: Math.floor(rnd() * 999), color: '#' + Math.floor(rnd() * 999) });
+      else if (k < 0.62) st.update(any(), { runs: rnd() < .5 ? undefined : [{ t: 'a', b: rnd() }] });
+      else if (k < 0.70) st.reorder([any(), any()], ['front', 'back', 'forward', 'backward'][Math.floor(rnd() * 4)]);
+      else if (k < 0.74) st.setBackground({ color: '#' + Math.floor(rnd() * 9) });
+      else if (k < 0.76) st.setPages(rnd() < .5 ? [] : [{ w: 100, h: 200 }]);
+      else if (k < 0.78) st.rename(who + Math.floor(rnd() * 99));
+      else if (k < 0.92) st.undo();
+      else st.redo();
+    };
+    const r = { runs: [], repairs: 0, rewound: 0, checks: 0 };
+    for (let seed = 1; seed <= 12; seed++) {
+      const p = await pair(seed * 7919);
+      for (let i = 0; i < 90; i++) {
+        if (p.rnd() < 0.55) act(p.A, p.rnd, 'a'); if (p.rnd() < 0.55) act(p.B, p.rnd, 'b');
+        if (i === 30) p.net.down = true; if (i === 55) p.net.down = false;
+        if (p.rnd() < 0.5) await wait(p.rnd() * 14);
+      }
+      const settled = await p.quiet();
+      const a = plain(p.A.doc), b = plain(p.B.doc);
+      r.runs.push(settled && a === b);
+      r.repairs += p.host.stats.repairs; r.rewound += p.guest.stats.rewound; r.checks += p.host.stats.checks;
+      if (!settled || a !== b) { let i = 0; while (i < a.length && a[i] === b[i]) i++; r.bad = r.bad || { seed, settled, a: a.slice(Math.max(0, i - 80), i + 80), b: b.slice(Math.max(0, i - 80), i + 80), n: [p.host.n, p.guest.n], out: [p.link1.out.length, p.link2.out.length], pend: p.guest.pending.length, st: [p.link1.state, p.link2.state] }; }
+      p.stop();
+    }
+    // undo takes back only what was done here
+    {
+      const p = await pair(5, { loss: 0 });
+      p.A.add({ id: 'mineA', type: 'note', x: 0, y: 0, w: 9, h: 9, text: 'a', rotation: 0 });
+      p.B.add({ id: 'mineB', type: 'note', x: 0, y: 0, w: 9, h: 9, text: 'b', rotation: 0 }); await p.quiet();
+      p.B.undo(); await p.quiet(); r.undoTheirs = [p.A.has('mineA'), p.A.has('mineB'), p.B.has('mineA'), p.B.has('mineB')];
+      // a box one moves and the other recolours: undoing the move keeps the colour
+      p.A.update('base3', { x: 500 }); await p.quiet(); p.B.update('base3', { stroke: '#f00' }); await p.quiet(); p.A.undo(); await p.quiet();
+      r.undoKeeps = [p.A.get('base3').x, p.A.get('base3').stroke, p.B.get('base3').x, p.B.get('base3').stroke];
+      // something they deleted cannot be undone into existence: the step before it is undone instead
+      p.A.update('base4', { x: 700 }); p.A.update('base5', { x: 800 }); await p.quiet(); p.B.remove(['base5']); await p.quiet(); p.A.undo(); await p.quiet();
+      r.undoGone = [p.A.has('base5'), p.A.get('base4').x, p.B.get('base4').x];
+      // the safety net: a board that has come apart is put right, and is not asked about for ever
+      p.B.doc.objects.base6.x = 12345; p.guest.hashes.clear(); p.B.doc.order.reverse(); p.A.add({ id: 'poke', type: 'note', x: 1, y: 1, w: 9, h: 9, text: 'p', rotation: 0 });
+      for (let i = 0; i < 300 && plain(p.A.doc) !== plain(p.B.doc); i++) await wait(10);
+      r.mended = plain(p.A.doc) === plain(p.B.doc); await wait(300); r.mendRepairs = p.host.stats.repairs;
+      // half way through a drag, nothing that arrives touches the board; afterwards it all goes on
+      let g = 'move'; p.guest.gesture = () => g; const was = p.B.count;
+      p.A.add({ id: 'late', type: 'note', x: 1, y: 1, w: 9, h: 9, text: 'l', rotation: 0 }); await wait(200); r.dragWaits = p.B.count === was; g = null; await p.quiet(); r.dragThen = p.B.has('late');
+      // the line goes and comes back: said once, and nothing is missing
+      p.net.down = true; p.A.add({ id: 'off1', type: 'note', x: 1, y: 1, w: 9, h: 9, text: 'o', rotation: 0 }); p.B.add({ id: 'off2', type: 'note', x: 1, y: 1, w: 9, h: 9, text: 'o', rotation: 0 }); await wait(2300);
+      r.lost = [p.link1.state, p.link2.state]; p.net.down = false; for (let i = 0; i < 600 && p.link1.state !== 'open'; i++) await wait(10); await p.quiet();
+      r.back = [p.link1.state, p.link2.state, p.B.has('off1'), p.A.has('off2')];
+      // goodbye reaches the other side
+      p.link2.onMessage = (m) => { if (m.t === 'bye') r.bye = true; }; await p.link1.close({ t: 'bye' }); r.closed = p.link1.state; const after = await p.link2.handle({ k: 'pull', got: 0, hold: 20 }); r.afterBye = after; p.stop();
+    }
+    // what travels for a reorder on a big board is one line's worth, not the whole list
+    const ids = Array.from({ length: 5000 }, (_, i) => 'i' + i), t0 = performance.now();
+    r.front = O.moves(ids, [...ids.slice(0, 9), ...ids.slice(10), 'i9']); r.frontMs = +(performance.now() - t0).toFixed(1);
+    // nothing malformed gets through
+    r.clean = O.clean([null, 5, { t: 'add' }, { t: 'add', obj: { id: '__proto__', type: 'x' } }, { t: 'del', id: 'constructor' }, { t: 'set', id: 'a', after: { id: 'b', x: 1 } }, { t: 'doc', after: { camera: {}, name: 'n' } }, { t: 'add', obj: { id: 'p', type: 'image', src: 'file:///c:/x.png' } }]);
+    return r;
+  `);
+  check('two boards written on at once over a line that drops, loses questions and loses answers end up the same board (12 runs)',
+    together.runs.length === 12 && together.runs.every(Boolean), JSON.stringify({ runs: together.runs, bad: together.bad, rewound: together.rewound, checks: together.checks }));
+  check('and they got there by themselves, not by the safety net', together.repairs === 0, `${together.repairs} repairs, ${together.rewound} rewinds, ${together.checks} checks`);
+  check('undo takes back only what was done on this device, and keeps what the other person did to the same thing',
+    JSON.stringify(together.undoTheirs) === '[true,false,true,false]' && JSON.stringify(together.undoKeeps) === '[30,"#f00",30,"#f00"]' && JSON.stringify(together.undoGone) === '[false,40,40]',
+    JSON.stringify([together.undoTheirs, together.undoKeeps, together.undoGone]));
+  check('a board that has come apart is noticed and put right, once', together.mended && together.mendRepairs >= 1 && together.mendRepairs <= 2, JSON.stringify([together.mended, together.mendRepairs]));
+  check('nothing that arrives touches the board half way through a drag', together.dragWaits && together.dragThen, JSON.stringify([together.dragWaits, together.dragThen]));
+  check('a dropped line says so on both sides, and both catch up when it is back',
+    JSON.stringify(together.lost) === '["lost","lost"]' && JSON.stringify(together.back) === '["open","open",true,true]', JSON.stringify([together.lost, together.back]));
+  check('stopping is heard on the other side, and nothing is answered afterwards', together.bye && together.closed === 'ended', JSON.stringify([together.bye, together.closed, together.afterBye]));
+  check('bringing one line to the front sends one line, and nothing malformed is let in',
+    together.front.length === 1 && JSON.stringify(together.clean) === JSON.stringify([{ t: 'set', id: 'a', after: { x: 1 } }, { t: 'doc', after: { name: 'n' } }, { t: 'add', obj: { id: 'p', type: 'image', src: '', missing: true } }]),
+    JSON.stringify({ front: together.front, ms: together.frontMs, clean: together.clean }));
+  }
+
+  {
+  /* ---- writing together, from the button to Stop, with the other device played by a second board in this page ---- */
+  const live = await js(`
+    const { Store } = await import('app://board/js/core/store.js');
+    const { LiveLink } = await import('app://board/js/live/link.js');
+    const { LiveSession } = await import('app://board/js/live/session.js');
+    const app = window.app, L = app.live, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (f, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { let v; try { v = await f(); } catch {} if (v) return v; await wait(15); } return false; };
+    const thing = (id, x, y = 300, w = 80) => ({ id, type: 'shape', kind: 'rect', x, y, w, h: 60, rotation: 0, stroke: '#c50f1f', fill: 'none', lineWidth: 3 });
+    const same = (a, b) => a.doc.order.join() === b.doc.order.join() && a.doc.name === b.doc.name && a.doc.order.every((id) => ['x', 'y', 'color', 'stroke'].every((k) => a.get(id)[k] === b.get(id)[k]));
+    const pill = () => { const e = document.getElementById('livePill'); return e && e.classList.contains('show') ? e.innerText.replace(/\\s+/g, ' ').trim() : null; };
+    const realNet = L.net, kept = { net: L.net, copies: app.settings.liveCopies };
+    const r = { offered: L.available };
+    const peer = { deviceId: 'dev-tablet', name: 'Room 3 tablet', paired: true };
+    const canvasOf = () => document.querySelector('#stage canvas:last-of-type');
+
+    /* 1. this computer invites */
+    app.newBoard(true); app.store.rename('Shared lesson');
+    for (let i = 0; i < 700; i++) app.store.add(thing('own' + i, (i % 40) * 30, Math.floor(i / 40) * 40));
+    const other = { store: new Store(), session: null, link: null, got: null, asks: [], answer: { yes: true } };
+    other.take = (m) => { if (m.t === 'start') other.got = { ...m.board, objects: [] }; else if (m.t === 'part') other.got.objects.push(...m.objects);
+      else if (m.t === 'go') { other.store.load(other.got); other.session = new LiveSession({ role: 'guest', store: other.store, send: (x) => other.link.send(x), checkAfter: 100 }).attach(); }
+      else if (m.t === 'bye') other.bye = true; else other.session.receive(m); };
+    let cut = false;
+    L.net = { live: async (p, q) => {
+      if (cut) return { ok: false, error: 'no route' };
+      q = JSON.parse(JSON.stringify(q));
+      if (q.k === 'ask') { other.asks.push(q); if (other.hold) await other.hold; if (other.answer.yes) other.link = new LiveLink({ sid: q.sid, onMessage: other.take }); return { ok: true, reply: other.answer }; }
+      if (q.k === 'cancel') { other.cancelled = q.sid; return { ok: true, reply: { ok: true } }; }
+      return { ok: true, reply: JSON.parse(JSON.stringify(await other.link.handle(q))) };
+    } };
+    // asked, and taken back
+    let letGo; other.hold = new Promise((res) => { letGo = res; });
+    const first = L.invite(peer); await wait(30);
+    r.asking = pill(); document.querySelector('#livePill .live-stop').click(); await wait(20); letGo(); r.takenBack = [await first, pill(), other.cancelled === other.asks[0].sid]; other.hold = null;
+    // turned down, and an older version
+    other.answer = { yes: false, why: 'declined' }; r.declined = [await L.invite(peer), pill()];
+    const net = L.net; L.net = { live: async () => ({ ok: false, error: 'x', final: 'old' }) }; await L.invite(peer); L.net = net;
+    r.old = [...document.querySelectorAll('#toasts .toast')].map((e) => e.innerText).find((s) => /older GazBoard/.test(s)) || null;
+    // joined
+    other.answer = { yes: true };
+    r.joined = await L.invite(peer);
+    await until(() => other.session && other.store.count === 700);
+    r.start = [other.store.count, other.store.doc.name, pill(), 'origin' in other.store.doc ? other.store.doc.origin : 'none'];
+    // theirs shows here; ours shows there
+    app.store.add(thing('mine1', 50)); other.store.add(thing('theirs1', 900));
+    r.cross = !!(await until(() => other.store.has('mine1') && app.store.has('theirs1'))) && same(app.store, other.store);
+    // undo here takes back ours, not theirs
+    app.command('undo'); await until(() => !other.store.has('mine1')); r.undo = [app.store.has('mine1'), other.store.has('mine1'), app.store.has('theirs1'), other.store.has('theirs1')];
+    other.store.rename('Renamed over there'); await until(() => app.store.doc.name === 'Renamed over there'); r.title = document.getElementById('boardTitle').value;
+    // a selection does not go on holding something they have deleted
+    app.setSelection(['theirs1']); other.store.remove(['theirs1']); await until(() => !app.store.has('theirs1')); r.selection = app.surface.selection.size;
+
+    /* 2. the pen never waits, and is never made to repaint the board */
+    app.setTool('pen'); app.command('zoom100'); await wait(700);
+    const c = document.querySelector('#stage canvas'), box = document.getElementById('stage').getBoundingClientRect();
+    const pen = (type, x, y) => { const target = document.elementFromPoint(box.left + x, box.top + y); target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 77, pointerType: 'pen', isPrimary: true, clientX: box.left + x, clientY: box.top + y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : .5 })); };
+    let paints = 0; const realFreeze = app.surface._freezeScene; app.surface._freezeScene = function (...a) { if (app.interaction.action) paints++; return realFreeze.apply(this, a); };
+    const before = app.store.count;
+    pen('pointerdown', 300, 420); for (let i = 1; i < 12; i++) { pen('pointermove', 300 + i * 9, 420 + (i % 2) * 24); await wait(16); }
+    paints = 0; r.drawing = app.interaction.action && app.interaction.action.type;
+    const painted0 = me().stats.painted; function me() { return L.now.session; }
+    for (let k = 0; k < 5; k++) { other.store.add({ id: 'ink' + k, type: 'stroke', tool: 'pen', color: '#0f6cbd', width: 6, effect: 'none', points: [{ x: 700, y: 300 + k * 20, p: .5 }, { x: 900, y: 310 + k * 20, p: .5 }], bbox: { x: 700, y: 300 + k * 20, w: 200, h: 10 }, rotation: 0 }); pen('pointermove', 420 + k * 9, 430 + (k % 2) * 24); await wait(40); }
+    r.during = { arrived: [0, 1, 2, 3, 4].filter((k) => app.store.has('ink' + k)).length, painted: me().stats.painted - painted0, repaints: paints, still: app.interaction.action && app.interaction.action.type };
+    // a recolour would repaint: it waits for the pen to lift
+    other.store.update('own3', { stroke: '#107c10' }); for (let k = 0; k < 6; k++) { pen('pointermove', 470 + k * 9, 430 + (k % 2) * 24); await wait(40); }
+    r.waits = app.store.get('own3').stroke; pen('pointerup', 520, 430); await until(() => app.store.get('own3').stroke === '#107c10');
+    app.surface._freezeScene = realFreeze;
+    r.after = [app.store.get('own3').stroke, app.store.count > before]; await until(() => same(app.store, other.store)); r.sameAfter = same(app.store, other.store);
+
+    // where their pen is: a name that follows it, goes along with the board, and leaves by itself
+    const tag = () => { const e = document.getElementById('livePen'); if (!e || !e.classList.contains('show')) return null; const q = e.getBoundingClientRect(), s = app.surface.cam.toWorld(q.x - box.left, q.y - box.top); return { name: e.innerText.trim(), x: Math.round(s.x), y: Math.round(s.y) }; };
+    const near = (a, x, y) => !!a && Math.abs(a.x - x) < 6 && Math.abs(a.y - y) < 6;
+    app.command('zoom100'); const vw = app.surface.cam.viewport(app.surface.width, app.surface.height), tx = Math.round(vw.x + vw.w / 2), ty = Math.round(vw.y + vw.h / 2);
+    await until(() => !tag(), 5000); const rev0 = app.store.rev;
+    for (let k = 0; k <= 6; k++) { other.link.whisper({ x: tx + k * 10, y: ty }); await wait(40); }
+    await wait(200); r.tag = tag(); r.tagAt = near(r.tag, tx + 60, ty) && app.store.rev === rev0;
+    app.surface.cam.x -= 100; app.afterCamera(); await wait(60); r.tagPan = near(tag(), tx + 60, ty);
+    r.tagGone = await until(() => !tag(), 5000);
+    // and ours is told to them only while the pen is down
+    const heard = []; other.link.onNote = (n) => heard.push(n); await wait(250); r.quietPen = heard.length;
+    app.setTool('pen'); pen('pointerdown', 600, 420); for (let i = 1; i < 14; i++) { pen('pointermove', 600 + i * 8, 420 + (i % 2) * 9); await wait(25); } pen('pointerup', 712, 420); await wait(150); const told = heard.length, last = heard[told - 1], at = app.surface.cam.toWorld(700, 425);
+    await wait(300); r.penTold = [told > 1 && told < 16, heard.length === told, !!last && Math.abs(last.x - at.x) < 60 && Math.abs(last.y - at.y) < 30, told];
+    // their stroke shows while it is still being written, in its own colour, and gives way to the real one
+    const inkAt = (x, y) => { const c2 = document.getElementById('liveInk'); if (!c2 || c2.style.display !== 'block') return null; const q = c2.getBoundingClientRect(), p = app.surface.cam.toScreen(x, y), d = c2.width / q.width; const v = c2.getContext('2d').getImageData(Math.round((p.x + box.left - q.x) * d), Math.round((p.y + box.top - q.y) * d), 1, 1).data; return [...v]; };
+    const { inkOf } = await import('app://board/js/ui/live.js');
+    const vb = app.surface.cam.viewport(app.surface.width, app.surface.height), bx = Math.round(vb.x + vb.w * .3), by = Math.round(vb.y + vb.h * .62);
+    const half = { id: 'their-s', type: 'stroke', tool: 'pen', color: '#c50f1f', width: 12, effect: 'none', points: [0, 1, 2, 3, 4, 5].map((k) => ({ x: bx + k * 20, y: by, p: .5 })), bbox: { x: bx, y: by, w: 100, h: 0 }, rotation: 0 };
+    const rev1 = app.store.rev; other.link.whisper({ x: bx + 100, y: by, ink: inkOf(half) }); await until(() => inkAt(bx + 50, by)); r.wetSeen = inkAt(bx + 50, by); r.wetRev = app.store.rev === rev1 && !app.store.has('their-s') && !app.store.has('live-ink');
+    other.store.add(half); await until(() => app.store.has('their-s')); r.wetGone = await until(() => inkAt(bx + 50, by) === null, 1500);
+    other.link.whisper({ x: bx, y: by, ink: { look: { type: 'image', src: 'x' }, p: [1, 2, 3, 4, 5, 6] } }); other.link.whisper({ x: 'a', ink: 5 }); await wait(150); r.wetJunk = inkAt(bx, by);
+    { const long = { ...half, points: Array.from({ length: 5000 }, (_, k) => ({ x: k, y: k % 9, p: .5 })) }; const v = inkOf(long); r.wetLong = [v.p.length / 3 <= 402, v.p[v.p.length - 3] / 10]; }
+    // finding each other: slides there once after joining or coming back, never while a hand is busy, and the button does it any time
+    const seen = (x, y) => { const p = app.surface.cam.toScreen(x, y); return p.x > 0 && p.y > 0 && p.x < app.surface.width && p.y < app.surface.height; };
+    const N = L.now; await until(() => !N.pen, 6000);
+    N.arrive = true; N.handAt = Date.now(); other.link.whisper({ x: -5000, y: -4000 }); await wait(600); r.slideBusy = seen(-5000, -4000); r.away = document.querySelector('#livePill .live-seek').classList.contains('away');
+    N.arrive = true; N.handAt = 0; other.link.whisper({ x: -5000, y: -4001 }); await wait(700); r.slideOnce = seen(-5000, -4000);
+    other.link.whisper({ x: 6000, y: 3000 }); await wait(600); r.slideAgain = seen(6000, 3000);
+    document.querySelector('#livePill .live-seek').click(); await wait(700); r.slideButton = seen(6000, 3000);
+    await until(() => !N.pen, 6000); N.box = null; other.link.whisper({ v: { x: 20000, y: 20000, w: 800, h: 600 } }); await until(() => N.view && N.view.x === 20000); document.querySelector('#livePill .live-seek').click(); await wait(700); r.slideView = seen(20400, 20300);
+    /* 3. show me; a dropped line; stop */
+    other.store.add(thing('faraway', 9000, 7000)); await until(() => app.store.has('faraway')); document.querySelector('#livePill .live-seek').click(); await wait(700);
+    const v = app.surface.cam.viewport(app.surface.width, app.surface.height); r.seek = v.x < 9000 && v.x + v.w > 9080 && v.y < 7000 && v.y + v.h > 7060;
+    L.now.link.quiet = 200; L.now.link.hold = 200; await wait(300); cut = true; app.store.add(thing('offline1', 10)); await until(() => /Reconnecting/.test(pill() || ''), 12000); r.lost = pill();
+    cut = false; other.store.add(thing('offline2', 30)); await until(() => other.store.has('offline1') && app.store.has('offline2') && !/Reconnecting/.test(pill() || ''), 12000); r.caughtUp = [other.store.has('offline1'), app.store.has('offline2'), pill()];
+    document.querySelector('#livePill .live-stop').click(); await until(() => other.bye); r.stopped = [other.bye === true, pill(), app.store.onTx === null, L.now === null];
+    other.session.detach(); const n = other.store.count; app.store.add(thing('alone', 5)); await wait(120); r.afterStop = other.store.count === n;
+
+    // a board that did not start here, from before anything was marked: nobody is given the wrong name
+    { const { withoutWriters } = await import('app://board/js/live/who.js');
+      const share = async (over) => { other.link = null; other.session?.detach(); other.session = null; other.store = new Store(); app.newBoard(true); app.store.add(thing('u1', 10)); app.store.add(thing('u2', 90)); if (over) over(app.store.doc);
+        await L.invite(peer); await until(() => other.session && other.store.count === 2); app.store.add(thing('u3', 200)); await until(() => other.store.has('u3')); const seen = ['u1', 'u2', 'u3'].map((id) => other.store.get(id).by || 'theirs'); const here = ['u1', 'u2', 'u3'].map((id) => app.store.get(id).by || 'mine'); L.stop(); await wait(60); return [seen, here]; };
+      r.whoOwn = await share(); r.whoSent = await share((d) => { d.origin = 'sync:dev-tablet/b1'; }); r.whoMarked = await share((d) => { d.origin = 'sync:dev-tablet/b1'; d.writers = { 'dev-tablet': 'Room 3 tablet' }; d.objects.u1.by = 'dev-tablet'; });
+      const plainDoc = withoutWriters({ name: 'x', writers: { a: 'b' }, objects: [{ id: 'q', by: 'a' }, { id: 'w' }], linkedBoards: [{ writers: { a: 'b' }, objects: [{ id: 'e', by: 'a' }] }] }); r.whoPlain = JSON.stringify(plainDoc); other.session?.detach(); }
+    /* 4. this device is invited */
+    const answers = []; const theirs = new Store(); let theirSession = null, theirLink = null;
+    L.net = { live: async () => ({ ok: true, reply: {} }), liveAnswer: async (ticket, reply) => { const w = answers[ticket]; if (w) w(reply); return !!w; } };
+    let tick = 0; const from = { deviceId: 'dev-phone', name: 'Rafi phone' };
+    const put = (q, who = from) => new Promise((res) => { const id = 'k' + (++tick); answers[id] = res; L.question({ ticket: id, message: JSON.parse(JSON.stringify(q)), from: who }); });
+    r.stranger = await put({ k: 'pull', sid: 'nope', got: 0 });
+    app.store.rename('My own work'); const mineId = app.store.doc.id, mineCount = app.store.count;
+    theirs.load({ id: 'b-theirs', name: 'Rafi board', objects: [thing('t1', 10), thing('t2', 200)], camera: { x: 5, y: 5, z: 3 }, origin: 'C:/secret.gazboard' });
+    const runTheirs = (sid) => { theirLink = new LiveLink({ sid, request: async (q) => JSON.parse(JSON.stringify(await put(q))), onMessage: (m) => { if (m.t === 'bye') theirSession.bye = true; else theirSession.receive(m); } });
+      theirSession = new LiveSession({ role: 'host', store: theirs, send: (m) => theirLink.send(m), checkAfter: 100 }); theirSession.begin(theirs.toJSON()); theirLink.start(); };
+    const ask = async (sid, press) => { const a = put({ k: 'ask', sid, board: { name: 'Rafi board', items: 2 } }); await until(() => document.querySelector('#overlay.show .live-join')); const text = document.getElementById('overlayCard').innerText; const second = await put({ k: 'ask', sid: 'x', board: {} }, { deviceId: 'dev-3', name: 'Third' }); if (press) press(); return [text, second, await a]; };
+    r.no = await ask('s0', () => [...document.querySelectorAll('#overlayCard .btn')].find((b) => /Not now/.test(b.innerText)).click());
+    { const a = put({ k: 'ask', sid: 's1', board: { name: 'x', items: 1 } }); await until(() => document.querySelector('#overlay.show .live-join')); await put({ k: 'cancel', sid: 's1' }); r.cancelled = [await a, document.getElementById('overlay').classList.contains('show')]; }
+    r.yes = (await ask('s2', () => document.querySelector('.live-join').click())).slice(2); runTheirs('s2');
+    await until(() => L.now && L.now.phase === 'on');
+    r.guest = [app.store.doc.name, app.store.count, app.store.doc.id !== 'b-theirs' && app.store.doc.id !== mineId, app.store.doc.origin || 'none', pill()];
+    const copyId = app.store.doc.id;
+    // whose is whose: everything of theirs says so here, everything of ours says so there, and it survives crossing back
+    r.byStart = [app.store.get('t1').by, JSON.stringify(app.store.doc.writers)];
+    r.notTheirs = await put({ k: 'pull', sid: 's2', got: 0 }, { deviceId: 'dev-3', name: 'Third' });
+    app.store.add(thing('g1', 400)); theirs.add(thing('t3', 600)); await until(() => theirs.has('g1') && app.store.has('t3') && same(theirs, app.store)); r.guestCross = same(theirs, app.store);
+    r.byBoth = [app.store.get('t3').by, app.store.get('g1').by || 'mine', theirs.get('t3').by || 'mine'];
+    app.store.remove(['t2']); await until(() => !theirs.has('t2')); app.command('undo'); await until(() => theirs.has('t2')); await wait(60); r.byBack = [app.store.get('t2').by, theirs.get('t2').by];
+    app.setSelection(['t3']); app.duplicate(); const dup = [...app.surface.selection][0]; r.byCopy = [app.store.get(dup).by || 'mine']; app.command('undo'); await until(() => !theirs.has(dup));
+    { const { replayPlan, replayBox, ReplayRenderer, snapshot } = await import('app://board/js/replay.js'), { colourOf } = await import('app://board/js/live/who.js');
+      const st = (id, y, by) => ({ id, type: 'stroke', tool: 'pen', color: '#222222', width: 4, effect: 'none', points: Array.from({ length: 30 }, (_, k) => ({ x: k * 8, y, p: .5 })), bbox: { x: 0, y, w: 232, h: 0 }, rotation: 0, ...(by ? { by } : {}) });
+      const objs = [st('m', 40), st('h', 160, 'dev-phone')], doc = { background: { color: '#ffffff' }, pages: [], writers: { 'dev-phone': 'Rafi phone' } }, plan = replayPlan(objs), cv = document.createElement('canvas'); cv.width = 900; cv.height = 600;
+      const R = new ReplayRenderer(plan, doc, replayBox(objs, []), 900, 600), want = colourOf('dev-phone'), rgb = [1, 3, 5].map((i) => parseInt(want.slice(i, i + 2), 16));
+      const tagged = (t) => { R.advanceTo(t); R.present(cv.getContext('2d'), t); const d = cv.getContext('2d').getImageData(0, 0, 900, 600).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === rgb[0] && d[i + 1] === rgb[1] && d[i + 2] === rgb[2]) n++; return n; };
+      r.replayReal = snapshot(app).doc.writers; const [m, h] = plan.items; r.replay = [tagged((m.t0 + m.t1) / 2), tagged((h.t0 + h.t1) / 2)]; r.replayPic = cv.toDataURL(); r.replayAfter = tagged(h.t1 + 5000); delete doc.writers; r.replayNone = tagged((h.t0 + h.t1) / 2); }
+    app.command('undo'); await until(() => !theirs.has('g1')); r.guestUndo = [theirs.has('g1'), theirs.has('t3'), app.store.has('t3')];
+    const mine = await window.board.boards.load(mineId); r.mineKept = mine && mine.objects.length === mineCount && mine.name === 'My own work';
+    r.folder = (app.settings.folders || []).map((f) => f.name).includes('From Rafi phone');
+    await app.persist({ force: true }); { const d = await window.board.boards.load(copyId); r.byKept = !!d.writers && d.writers['dev-phone'] === 'Rafi phone' && d.objects.find((o) => o.id === 't1').by === 'dev-phone'; } theirLink.close({ t: 'bye' }); await until(() => !L.now); theirSession.detach(); r.bye = [pill(), app.store.doc.id === copyId, app.store.count];
+    // the same board again, untouched since: the same copy, not a second one
+    await app.persist({ force: true }); app.newBoard(true); await ask('s3', () => document.querySelector('.live-join').click()); runTheirs('s3'); await until(() => L.now && L.now.phase === 'on'); r.again = app.store.doc.id === copyId;
+    // opening another board ends it, and says so to the other side
+    app.newBoard(true); await until(() => theirSession.bye); r.left = [L.now, theirSession.bye === true]; theirSession.detach(); theirLink.end();
+    L.net = realNet; app.settings.liveCopies = kept.copies; app.saveSettings(); document.getElementById('toasts').innerHTML = ''; app.setTool('select');
+    return r;
+  `);
+  const L = (v) => JSON.stringify(v);
+  check('writing together is offered on the desktop app, and asking can be taken back', live.offered && /Waiting for Room 3 tablet/.test(live.asking) && L(live.takenBack) === '[false,null,true]', L([live.offered, live.asking, live.takenBack]));
+  check('"not now" and an older GazBoard on the other side are both said, and nothing is left running', L(live.declined) === '[false,null]' && !!live.old, L([live.declined, live.old]));
+  check('once they join, the whole board is there, without where it was saved on this computer', live.joined && L(live.start) === L([700, 'Shared lesson', 'duoWrite with Room 3 tablet Show me Stop', 'none']), L([live.joined, live.start]));
+  check('what either writes shows on the other board', live.cross && live.title === 'Renamed over there', L([live.cross, live.title]));
+  check('undo takes back your own and leaves theirs', L(live.undo) === '[false,false,true,true]' && live.selection === 0, L([live.undo, live.selection]));
+  check('their ink arrives while the pen is down, without the board being repainted under it', live.drawing === 'draw' && live.during.arrived === 5 && live.during.painted === 5 && live.during.repaints === 0 && live.during.still === 'draw', L([live.drawing, live.during]));
+  check('a change that would repaint the board waits for the pen to lift, then goes on', live.waits === '#c50f1f' && L(live.after) === '["#107c10",true]' && live.sameAfter, L([live.waits, live.after, live.sameAfter]));
+  check('their name follows their pen, without the board changing for it, and leaves by itself',
+    live.tag && live.tag.name === 'Room 3 tablet' && live.tagAt && live.tagPan && live.tagGone, L([live.tag, live.tagAt, live.tagPan, live.tagGone]));
+  check('where your pen is goes to them a few times a second while it writes, and not otherwise', live.quietPen === 0 && live.penTold[0] && live.penTold[1] && live.penTold[2], L([live.quietPen, live.penTold]));
+  check('their stroke shows while they are still writing it, touches nothing on the board, and gives way to the finished one',
+    live.wetSeen && live.wetSeen[0] > 150 && live.wetSeen[1] < 60 && live.wetSeen[3] > 200 && live.wetRev && live.wetGone && live.wetJunk === null && L(live.wetLong) === '[true,4999]', L([live.wetSeen, live.wetRev, live.wetGone, live.wetJunk, live.wetLong]));
+  check('after joining it slides once to where they write, never under a busy hand; the button goes there any time, or to what they look at',
+    L([live.slideBusy, live.away, live.slideOnce, live.slideAgain, live.slideButton, live.slideView]) === '[false,true,true,false,true,true]', L([live.slideBusy, live.away, live.slideOnce, live.slideAgain, live.slideButton, live.slideView]));
+  check('the pill takes you to what they did last', live.seek, L(live.seek));
+  check('a dropped line says "Reconnecting", and both catch up when it is back', /Reconnecting to Room 3 tablet/.test(live.lost) && live.caughtUp[0] && live.caughtUp[1] && /duoWrite with/.test(live.caughtUp[2]), L([live.lost, live.caughtUp]));
+  check('Stop is heard on the other side, and nothing crosses afterwards', L(live.stopped) === '[true,null,true,true]' && live.afterStop, L([live.stopped, live.afterStop]));
+  check('an invitation is a question: who, which board, and only one at a time', /Rafi phone wants to duoWrite with you/.test(live.no[0]) && /Rafi board/.test(live.no[0]) && live.no[1].why === 'busy' && live.no[2].why === 'declined', L(live.no));
+  check('an invitation taken back leaves the screen by itself', live.cancelled[0].yes === false && live.cancelled[1] === false, L(live.cancelled));
+  check('joining opens their board as a board of your own, and yours is saved first', live.yes[0].yes === true && L(live.guest) === L(['Rafi board', 2, true, 'none', 'duoWrite with Rafi phone Show me Stop']) && live.mineKept && live.folder, L([live.yes, live.guest, live.mineKept, live.folder]));
+  check('nobody else can speak into the session', live.stranger.gone === true && live.notTheirs.gone === true, L([live.stranger, live.notTheirs]));
+  check('the one who joined writes and undoes just the same', live.guestCross && L(live.guestUndo) === '[false,true,true]', L([live.guestCross, live.guestUndo]));
+  check('the board remembers who wrote what, from both sides, through a delete and an undo; a copy you make is yours',
+    L(live.byStart) === L(['dev-phone', '{"dev-phone":"Rafi phone"}']) && L(live.byBoth) === '["dev-phone","mine","mine"]' && live.byBack[0] === 'dev-phone' && live.byBack[1] === 'you' && live.byCopy[0] === 'mine' && live.byKept, L([live.byStart, live.byBoth, live.byBack, live.byCopy, live.byKept]));
+  check('a board that came from elsewhere, from before anything was marked, gives nobody the wrong name; your own and a marked one are as they should be',
+    L(live.whoOwn) === '[["theirs","theirs","theirs"],["mine","mine","mine"]]' && L(live.whoSent) === '[["?","?","theirs"],["?","?","mine"]]' && L(live.whoMarked) === '[["you","theirs","theirs"],["dev-tablet","mine","mine"]]' && live.whoPlain === '{"name":"x","objects":[{"id":"q"},{"id":"w"}],"linkedBoards":[{"objects":[{"id":"e"}]}]}', L([live.whoOwn, live.whoSent, live.whoMarked, live.whoPlain]));
+  check('the replay shows the other person\'s name while their part is drawn, and nothing on your own', live.replay[0] === 0 && live.replay[1] > 300 && live.replayAfter === 0 && live.replayNone === 0 && live.replayReal && live.replayReal['dev-phone'] === 'Rafi phone', L([live.replayReal, live.replay, live.replayAfter, live.replayNone]));
+  check('when they stop, the board stays; joining the same board again uses the same copy', L(live.bye) === '[null,true,3]' && live.again, L([live.bye, live.again]));
+  check('opening another board ends it, and the other side is told', L(live.left) === '[null,true]', L(live.left));
+  }
+
+  {
+  /* ---- "New in GazBoard": a few words after an update, once, and never in the pen's way ---- */
+  const news = await js(`
+    const a = window.app, N = a.news, wait = (ms) => new Promise((r) => setTimeout(r, ms)), r = {};
+    const card = () => { const e = document.getElementById('newsCard'); return e && !e.classList.contains('go') ? e : null; };
+    const kept = { seen: a.settings.newsSeen, first: a.firstRun, info: a.appInfo }; let v = '8.0.0'; a.appInfo = async () => ({ version: v });
+    document.querySelectorAll('.hint').forEach((e) => e.remove()); document.getElementById('overlay').classList.remove('show'); if (a.panels.open) a.panels.close(); a.newBoard(true); await wait(200);
+    a.firstRun = true; a.settings.newsSeen = ''; r.newPerson = [await N.start({ wait: 0 }), !!card(), a.settings.newsSeen];
+    a.firstRun = false; a.settings.newsSeen = ''; r.quiet = N.quiet(); r.shown = await N.start({ wait: 0 }); await wait(700);
+    r.lines = card() ? [...card().querySelectorAll('.news-words')].map((e) => [e.querySelector('b').textContent, e.querySelector('span').textContent]) : [];
+    r.head = card() && card().querySelector('.news-head').innerText.trim(); const q = card() && card().getBoundingClientRect(); r.fits = !!q && q.left >= 0 && q.right <= innerWidth && q.bottom < innerHeight && [...card().querySelectorAll('.news-words span')].every((e) => e.scrollWidth <= e.clientWidth + 1);
+    return r; `);
+  //SHOT
+  Object.assign(news, await js(`
+    const a = window.app, N = a.news, wait = (ms) => new Promise((r) => setTimeout(r, ms)), r = {};
+    const card = () => { const e = document.getElementById('newsCard'); return e && !e.classList.contains('go') ? e : null; };
+    let v = '8.0.0'; a.appInfo = async () => ({ version: v });
+    r.again = [await N.start({ wait: 0 }), a.settings.newsSeen];
+    a.setTool('pen'); const c = document.querySelector('#stage canvas'), b = c.getBoundingClientRect(), n = a.store.count;
+    const pen = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 91, pointerType: 'pen', isPrimary: true, clientX: b.left + x, clientY: b.top + y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : .5 }));
+    pen('pointerdown', 300, 300); r.penTakesItAway = !card(); for (let i = 1; i < 9; i++) { pen('pointermove', 300 + i * 9, 300 + (i % 2) * 14); await wait(10); } pen('pointerup', 372, 300); await wait(300); r.inkKept = a.store.count === n + 1; r.gone = !document.getElementById('newsCard');
+    a.settings.newsSeen = '7.2.0'; r.from72 = N.fresh('8.0.0').map((x) => x.id); r.from71 = N.fresh('8.0.0').length; a.settings.newsSeen = ''; r.from71 = N.fresh('8.0.0').map((x) => x.id);
+    a.settings.newsSeen = '8.0.0'; v = '8.0.1'; r.small = [await N.start({ wait: 0 }), a.settings.newsSeen, !!card()];
+    await N.open(); r.opened = !!card(); card().querySelector('[data-news=templates]').click(); await wait(300); r.row = [!!card(), a.panels.open]; a.panels.close();
+    r.long = (await import('app://board/js/ui/news.js')).newsList(a).filter((x) => x.title.split(' ').length > 3 || x.text.split(' ').length > 7).map((x) => x.id);
+    delete a.appInfo; a.settings.newsSeen = ''; a.saveSettings(); a.setTool('select'); a.newBoard(true); return r; `));
+  check('after an update a small card says what is new, a few words a line, and fits', news.shown && news.lines.length === 4 && news.lines[0][0] === 'duoWrite' && /New in GazBoard 8\.0/.test(news.head) && news.fits && news.long.length === 0, JSON.stringify([news.quiet, news.shown, news.lines, news.head, news.fits, news.long]));
+  check('it comes once, not to somebody new, and not for a small fix', news.newPerson[0] === false && news.newPerson[1] === false && news.newPerson[2] === '8.0.0' && news.again[0] === false && JSON.stringify(news.small) === '[false,"8.0.1",false]', JSON.stringify([news.newPerson, news.again, news.small]));
+  check('it tells each person only what came since their last version', JSON.stringify(news.from72) === '["duo","calc"]' && JSON.stringify(news.from71) === '["duo","calc","hold","templates"]', JSON.stringify([news.from72, news.from71]));
+  check('the pen going down takes it away, and the stroke is not lost', news.penTakesItAway && news.inkKept && news.gone, JSON.stringify([news.penTakesItAway, news.inkKept, news.gone]));
+  check('it can be opened again, and a line takes you to its feature', news.opened && news.row[0] === false && news.row[1] === true, JSON.stringify([news.opened, news.row]));
   }
 
   /* ---- errors ---- */

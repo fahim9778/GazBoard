@@ -39,6 +39,7 @@ const P = {
   trash: 'M4.5 7h15M9.5 7V5h5v2M6.5 7l1 13h9l1-13M10 10.5v6.5M14 10.5v6.5',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
   speaker: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+  duo: 'M4 20l1-3.6L12.2 9.200l2.600 2.600L7.600 19zM4.500 10.500V6.500a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2.500M12.500 6.800h.01M16.500 8.500l3 3',
   bulb: 'M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z',
   copy: 'M8 8h11v11H8zM5 16V5h11',
   folder: 'M3.5 6.5h6l2 2h9v10h-17z',
@@ -72,6 +73,8 @@ const P = {
   colDel: 'M4 4h5v16H4zM9 4h5v16H9M16 12h6',
   // a screen on a stand with a play mark: presenting
   present: 'M3 4h18v12H3zM12 16v4M8 20h8M10.2 7.6v4.8l4-2.4z',
+  // the calculator: its screen and its keys
+  calc: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 7h7M8.8 12h.01M12 12h.01M15.2 12h.01M8.8 16.5h.01M12 16.5h.01M15.2 16.5h.01',
   // a stopwatch: the class timer
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4.2l2.6 1.6M10 2.5h4M12 2.5V5M18.6 6.4l1.2-1.2',
   pause: 'M8.5 5.5v13M15.5 5.5v13',
