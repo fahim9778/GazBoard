@@ -13,6 +13,7 @@
 // filed in a folder that no longer exists simply shows at the top.
 
 import { binCatalogue, mergeBin } from './bin.js';
+import { templateCatalogue, mergeTemplates } from './mytemplates.js';
 
 const uid = () => 'f' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -174,7 +175,9 @@ export function catalogueOf(s) {
     deviceFolders: s.deviceFolders && typeof s.deviceFolders === 'object' ? s.deviceFolders : {},
     removedFolders: Array.isArray(s.removedFolders) ? s.removedFolders : [],
     // the Bin travels with the boards too (see core/bin.js)
-    ...binCatalogue(s)
+    ...binCatalogue(s),
+    // and so do the boards kept as templates (see core/mytemplates.js)
+    ...templateCatalogue(s)
   };
 }
 
@@ -184,6 +187,7 @@ const isId = (x) => typeof x === 'string' && x.length > 0 && x.length <= 128;
 export function mergeCatalogue(s, inc) {
   if (!inc || typeof inc !== 'object' || Array.isArray(inc)) return false;
   let changed = mergeBin(s, inc);
+  if (mergeTemplates(s, inc)) changed = true;
   const removed = new Set((Array.isArray(s.removedFolders) ? s.removedFolders : []).filter(isId));
   for (const id of Array.isArray(inc.removedFolders) ? inc.removedFolders : []) {
     if (!isId(id)) continue;

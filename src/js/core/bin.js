@@ -17,6 +17,8 @@
 // Nothing in here deletes a board. That is done by the app, and only when
 // somebody empties the Bin, deletes one for good, or a board's days are up.
 
+import { isTemplate } from './mytemplates.js';
+
 export const BIN_DAYS = 30;
 const DAY = 24 * 3600 * 1000;
 
@@ -40,10 +42,10 @@ export function binList(s) {
 /** How many boards are in the Bin. */
 export function binCount(s) { return binList(s).length; }
 
-/** A board list without the boards that are in the Bin. */
+/** A board list without the boards that are in the Bin, or kept as templates (core/mytemplates.js). */
 export function shown(s, list) {
   const bin = binOf(s);
-  return (Array.isArray(list) ? list : []).filter((b) => b && !Object.prototype.hasOwnProperty.call(bin, b.id));
+  return (Array.isArray(list) ? list : []).filter((b) => b && !Object.prototype.hasOwnProperty.call(bin, b.id) && !isTemplate(s, b.id));
 }
 
 /** Put a board in the Bin, remembering its name and the folder it was in, to go back to. */

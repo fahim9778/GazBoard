@@ -3328,6 +3328,199 @@ async function run(win, app) {
   check('a pen turned over to its blunt end erases whatever the setting says',
     sideButton.tail === 'eraser', sideButton.tail);
 
+  /* ---- hold to straighten: a shape, and only a shape, snaps when the pen rests (7.2) ---- */
+  const hold = await js(`
+    const a = window.app, it = a.interaction, sf = a.surface;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const keep = { ink: a.settings.inkToShape, hold: a.settings.holdToShape, mouse: a.settings.inkWithMouse, told: a.settings.inkToShapeTold, effect: a.settings.penEffect };
+    a.newBoard(true); sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1;
+    a.settings.inkToShape = false; a.settings.inkWithMouse = 'yes'; a.settings.inkToShapeTold = 9; a.settings.penEffect = 'none';
+    const rect = sf.canvas.getBoundingClientRect();
+    const ev = (x, y, b = 1) => ({ pointerId: 21, pointerType: 'pen', button: 0, buttons: b, clientX: rect.left + x, clientY: rect.top + y, shiftKey: false, altKey: false, pressure: b ? 0.6 : 0 });
+    const ring = (cx, cy, rad, n = 48) => Array.from({ length: n + 1 }, (_, i) => [cx + Math.cos(i / n * Math.PI * 2) * rad * (1 + 0.03 * Math.sin(i)), cy + Math.sin(i / n * Math.PI * 2) * rad]);
+    const down = (path) => { a.setTool('pen'); it.action = null; it.pointers.clear(); it.onDown(ev(path[0][0], path[0][1])); for (const p of path.slice(1)) it.onMove(ev(p[0], p[1])); };
+    const lift = (p) => { it.onUp(ev(p[0], p[1], 0)); it.action = null; it.pointers.clear(); };
+    const state = () => a.store.objects.map((o) => o.type + ':' + (o.kind || o.tool)).join(',');
+    const r = {};
+
+    // a big circle, then the pen rests (with the small tremble a hand has): it snaps before the pen lifts
+    let path = ring(300, 300, 90), end = path[path.length - 1];
+    down(path);
+    for (let i = 0; i < 8; i++) { await wait(100); it.onMove(ev(end[0] + (i % 2 ? 1.5 : -1.5), end[1] + (i % 3 - 1))); }
+    await wait(150);
+    r.whileHeld = !!(it.action && it.action.snapped) && !!(sf.wetShape && sf.wetShape.of === sf.wet);
+    r.onBoardWhileHeld = a.store.count;
+    lift(end);
+    r.lifted = state(); r.selected = sf.selection.size; r.tool = a.tool;
+    a.store.undo(); r.undone = state(); r.points = a.store.objects[0]?.points?.length || 0;
+    a.store.clear();
+
+    // rests, snaps, then carries on: it is ink again, with everything drawn after the rest in it
+    down(path); await wait(780);
+    r.snappedBeforeMoving = !!(it.action && it.action.snapped);
+    for (let i = 1; i <= 12; i++) it.onMove(ev(end[0] + i * 9, end[1] + i * 3));
+    r.backToInk = !(it.action && it.action.snapped) && !sf.wetShape;
+    lift([end[0] + 108, end[1] + 36]);
+    r.carriedOn = state(); r.reach = a.store.objects[0] ? Math.round(a.store.objects[0].bbox.x + a.store.objects[0].bbox.w) : 0;
+    a.store.clear();
+
+    // writing: a letter-sized o with a long pause at its end, and a big circle lifted straight away
+    path = ring(300, 300, 22); down(path); await wait(780); r.smallSnapped = !!(it.action && it.action.snapped); lift(path[path.length - 1]); r.small = state(); a.store.clear();
+    path = ring(300, 300, 90); down(path); lift(path[path.length - 1]); r.quick = state(); a.store.clear();
+    // a big scribble that is no shape at all
+    path = Array.from({ length: 60 }, (_, i) => [200 + i * 5, 300 + Math.sin(i * 0.9) * 70 + Math.cos(i * 2.1) * 30]); down(path); await wait(780); lift(path[path.length - 1]); r.scribble = state(); a.store.clear();
+    // switched off
+    a.settings.holdToShape = false; path = ring(300, 300, 90); down(path); await wait(780); lift(path[path.length - 1]); r.off = state(); a.store.clear();
+    // the pencil stays a pencil
+    a.settings.holdToShape = true; a.settings.penEffect = 'pencil'; down(path); await wait(780); lift(path[path.length - 1]); r.pencil = state(); a.store.clear();
+    a.settings.penEffect = 'none';
+    // what the watching costs: thousands of moves of one stroke, with it on and off
+    const cost = () => { const act = { type: 'draw', obj: { points: [], tool: 'pen' } }; it.action = act; const t0 = performance.now(); for (let i = 0; i < 20000; i++) it.watchStill({ x: i, y: i }); const ms = performance.now() - t0; clearTimeout(act.stillTimer); it.action = null; return ms / 20000; };
+    r.costPerMoveMs = +cost().toFixed(5);
+    Object.assign(a.settings, { inkToShape: keep.ink, holdToShape: keep.hold, inkWithMouse: keep.mouse, inkToShapeTold: keep.told, penEffect: keep.effect });
+    a.setTool('select');
+    return r;
+  `);
+  check('a circle drawn and held still becomes a clean shape before the pen lifts, and nothing is on the board until it does',
+    hold.whileHeld && hold.onBoardWhileHeld === 0 && hold.lifted === 'shape:ellipse', JSON.stringify(hold));
+  check('held shapes are not left selected, the pen stays, and one undo gives back the ink that was drawn',
+    hold.selected === 0 && hold.tool === 'pen' && hold.undone === 'stroke:pen' && hold.points > 30, JSON.stringify(hold));
+  check('moving on after it snapped takes it back to ink, with the rest of the stroke in it',
+    hold.snappedBeforeMoving && hold.backToInk && hold.carriedOn === 'stroke:pen' && hold.reach > 480, JSON.stringify(hold));
+  check('a pause at the end of a letter leaves writing alone', !hold.smallSnapped && hold.small === 'stroke:pen', JSON.stringify(hold));
+  check('a circle lifted straight away, a scribble, the pencil, and the setting switched off all stay ink',
+    hold.quick === 'stroke:pen' && hold.scribble === 'stroke:pen' && hold.pencil === 'stroke:pen' && hold.off === 'stroke:pen', JSON.stringify(hold));
+  check('watching for a held pen costs a move next to nothing', hold.costPerMoveMs < 0.02, `${hold.costPerMoveMs} ms a move (wanted under 0.02)`);
+
+  /* ---- the job of a stylus's side button (7.2) ---- */
+  const job = await js(`
+    const a = window.app, it = a.interaction, sf = a.surface, s = a.settings;
+    const keep = { b: s.penButton, e: s.penButtonErases, c: s.penColor, f: s.penEffect, p: s.activePen, r: s.recentPens };
+    a.newBoard(true); sf.cam.x = 0; sf.cam.y = 0; sf.cam.z = 1; a.notePenSeen();
+    const rect = sf.canvas.getBoundingClientRect();
+    const mk = (x, y, buttons, button = 0, pressure = 0.5) => ({ pointerId: 31, pointerType: 'pen', button, buttons, pressure, clientX: rect.left + x, clientY: rect.top + y, shiftKey: false, altKey: false });
+    const reset = () => { it.action = null; it.pointers.clear(); it.rightPan = null; it._sidePress = null; };
+    const line = (y) => { reset(); it.onDown(mk(200, y, 1)); for (let i = 1; i <= 10; i++) it.onMove(mk(200 + i * 14, y, 1)); it.onUp(mk(340, y, 0)); reset(); };
+    const strokes = () => a.store.objects.filter((o) => o.type === 'stroke').length;
+    const { choosePen } = await import('app://board/js/ui/toolbar.js');
+    a.setTool('pen');
+    const r = {};
+    // nobody has chosen: exactly as before, both kinds of press
+    s.penButton = null; s.penButtonErases = true;
+    r.unset = [it.penButtonJob(), it.effectiveTool(mk(0, 0, 3)), it.penButtonPress(mk(0, 0, 2, 2))];
+    s.penButtonErases = false; r.unsetOff = it.penButtonJob(); s.penButtonErases = true;
+    // lasso, tip down with the button (S Pen), and the way Windows reports it (button 2)
+    s.penButton = 'lasso'; line(200); line(260);
+    const loop = [[180, 180], [360, 180], [360, 225], [180, 225], [180, 180]];
+    for (const [name, buttons, button] of [['lasso', 3, 0], ['lassoWin', 2, 2]]) {
+      a.setSelection([]); reset(); it.onDown(mk(180, 180, buttons, button));
+      for (let k = 1; k < loop.length; k++) for (let i = 1; i <= 6; i++) it.onMove(mk(loop[k - 1][0] + (loop[k][0] - loop[k - 1][0]) * i / 6, loop[k - 1][1] + (loop[k][1] - loop[k - 1][1]) * i / 6, buttons));
+      it.onUp(mk(180, 180, 0, button)); r[name] = [sf.selection.size, a.tool, strokes(), !!it.rightPan];
+    }
+    r.menuHeldBack = performance.now() < it._sideUntil;
+    a.setSelection([]);
+    // laser
+    s.penButton = 'laser'; reset(); it.onDown(mk(200, 300, 3)); r.laser = it.action && it.action.type; it.onUp(mk(200, 300, 0)); sf.laser.length = 0; reset();
+    // undo: one press, one step - also in the air, where Windows and Wacom report it - and never ink
+    s.penButton = 'undo'; r.before = strokes();
+    reset(); it.onDown(mk(210, 320, 3)); it.onMove(mk(260, 320, 3)); it.onUp(mk(260, 320, 0)); r.afterOne = strokes();
+    reset(); it.onDown(mk(210, 320, 2, 2, 0)); it.onUp(mk(210, 320, 0, 2, 0)); r.afterTwo = strokes();
+    // a squeeze mid-word neither undoes nor breaks the stroke
+    line(200); reset(); it.onDown(mk(200, 400, 1)); it.onMove(mk(240, 400, 1)); it.onDown(mk(240, 400, 3, 2)); it.onMove(mk(300, 400, 1)); r.midWord = [it.action && it.action.type, strokes()]; it.onUp(mk(300, 400, 0)); r.midWordAfter = strokes(); reset();
+    // last pen: there and back, and from another tool straight to the pen
+    s.penButton = 'lastPen'; choosePen(a, 'red'); choosePen(a, 'blue');
+    const press = () => { reset(); it.onDown(mk(210, 320, 3)); it.onUp(mk(210, 320, 0)); reset(); };
+    press(); r.back1 = s.activePen; press(); r.back2 = s.activePen; a.setTool('eraser'); press(); r.fromEraser = [a.tool, s.activePen];
+    // handed back to the system
+    s.penButton = 'menu'; r.menu = [it.effectiveTool(mk(0, 0, 3)), it.penButtonPress(mk(0, 0, 2, 2))];
+    s.penButton = 'erase'; r.eraseWin = it.effectiveTool(mk(0, 0, 2, 2));
+    r.tail = it.effectiveTool(mk(0, 0, 32));
+    // the picker in Settings writes the choice
+    a.panels.settings(); await new Promise((q) => setTimeout(q, 60));
+    const sel = document.querySelector('[data-pen-button]');
+    r.options = sel ? [...sel.options].map((o) => o.value).join(',') : 'no picker';
+    if (sel) { sel.value = 'lasso'; sel.dispatchEvent(new Event('change')); }
+    r.saved = JSON.parse(localStorage.getItem('gazboard.settings')).penButton;
+    a.panels.close();
+    Object.assign(s, { penButton: keep.b, penButtonErases: keep.e, penColor: keep.c, penEffect: keep.f, activePen: keep.p, recentPens: keep.r }); a.saveSettings();
+    a.store.clear(); a.penSeenThisSession = false; a.setTool('select'); reset();
+    return r;
+  `);
+  check('until somebody chooses, the side button does what it always did',
+    JSON.stringify(job.unset) === JSON.stringify(['erase', 'eraser', null]) && job.unsetOff === 'menu', JSON.stringify(job));
+  check('set to lasso, holding it circles things and picks them up, on an S Pen and on Windows, and the pen stays in hand',
+    JSON.stringify(job.lasso) === JSON.stringify([1, 'pen', 2, false]) && JSON.stringify(job.lassoWin) === JSON.stringify([1, 'pen', 2, false]) && job.menuHeldBack, JSON.stringify(job));
+  check('set to laser it points; set to undo, one press is one step and leaves no ink',
+    job.laser === 'laser' && job.before === 2 && job.afterOne === 1 && job.afterTwo === 0, JSON.stringify(job));
+  check('squeezing the button mid-word does not undo or break the word',
+    JSON.stringify(job.midWord) === JSON.stringify(['draw', 1]) && job.midWordAfter === 2, JSON.stringify(job));
+  check('set to last pen it swaps to the pen before and back, and from another tool brings the pen',
+    job.back1 === 'red' && job.back2 === 'blue' && JSON.stringify(job.fromEraser) === JSON.stringify(['pen', 'blue']), JSON.stringify(job));
+  check('set to the menu it is left alone, a turned-over pen still erases, and Settings remembers the choice',
+    JSON.stringify(job.menu) === JSON.stringify(['pen', null]) && job.eraseWin === 'eraser' && job.tail === 'eraser'
+      && job.options === 'erase,lasso,laser,undo,lastPen,menu' && job.saved === 'lasso', JSON.stringify(job));
+
+  /* ---- my templates (7.2) ---- */
+  const mineT = await js(`
+    const a = window.app, sf = a.surface, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const M = await import('app://board/js/core/mytemplates.js'), F = await import('app://board/js/core/folders.js');
+    const r = {};
+    const templatesBefore = { ...a.settings.templates };
+    a.newBoard(true); await wait(50);
+    r.empty = await a.saveAsTemplate('Nothing');
+    await a.setPageSize('a4', 'portrait');
+    a.store.add({ id: 'tpl-title', type: 'text', x: 60, y: 60, w: 300, h: 50, text: 'Lesson plan', fontSize: 32, color: '#201f1e', rotation: 0 }, 'test');
+    a.store.rename('CSE221 week 3');
+    const px = document.createElement('canvas'); px.width = px.height = 40; px.getContext('2d').fillStyle = '#0078d4'; px.getContext('2d').fillRect(0, 0, 40, 40);
+    a.store.add({ id: 'tpl-pic', type: 'image', x: 60, y: 200, w: 120, h: 120, src: px.toDataURL(), rotation: 0 }, 'test');
+    const source = a.store.doc.id;
+    const id = await a.saveAsTemplate('My lesson');
+    r.saved = !!id; r.stillOpen = a.store.doc.id === source && a.store.doc.name === 'CSE221 week 3';
+    r.listed = (await a.myTemplates()).map((b) => [b.id === id, b.name, !!b.thumb]);
+    r.notInBoards = !(await a.listBoards()).some((b) => b.id === id);
+    r.sourceInBoards = (await a.listBoards()).some((b) => b.id === source);
+    // the panel shows it, and choosing it starts a new board
+    a.panels.templates(); for (let i = 0; i < 40 && !document.querySelector('[data-template="' + id + '"]'); i++) await wait(50);
+    const card = document.querySelector('[data-template="' + id + '"]');
+    r.card = card ? card.textContent : null; r.button = !!document.querySelector('[data-save-template]');
+    card?.click();
+    for (let i = 0; i < 60 && a.store.doc.id === source; i++) await wait(50);
+    await wait(150);
+    const made = a.store.doc.id;
+    r.made = { fresh: made !== source && made !== id, name: a.store.doc.name, objects: a.store.count, pages: a.store.doc.pages.length,
+      picture: /^(data|blob|app|asset|file):/.test(String(a.store.get('tpl-pic')?.src || '')), src: String(a.store.get('tpl-pic')?.src || '').slice(0, 30), inBoards: (await a.listBoards()).some((b) => b.id === made) };
+    // writing on the new board leaves the template as it was
+    a.store.add({ id: 'extra', type: 'note', x: 0, y: 0, w: 100, h: 100, text: 'x', color: '#ffd94a', rotation: 0 }, 'test'); await a.persist({ force: true });
+    r.templateObjects = (await window.board.boards.load(id)).objects.length;
+    await a.newFromTemplate(id); r.secondName = a.store.doc.name; const second = a.store.doc.id;
+    // it travels with the folders, and another device takes it in
+    const other = { ...structuredClone({ folders: [], boardFolders: {} }) };
+    r.travels = F.mergeCatalogue(other, F.catalogueOf(a.settings)) && M.isTemplate(other, id);
+    r.again = M.mergeTemplates(other, { templates: { [id]: 5, bad: 'x' } });
+    // a dated sheet starts on today's date, not the day the template was saved
+    const dated = M.boardFromTemplate({ id: 'a', name: 'n', origin: 'C:/x', pages: [{ w: 1, h: 1, date: '2020-01-02' }, { w: 1, h: 1 }], objects: [] }, { id: 'b', name: 'm', today: '2026-12-24' });
+    r.dated = [dated.pages[0].date, dated.pages[1].date === undefined, dated.origin === undefined, dated.id];
+    // the bin, and back
+    await a.binBoard(id, { quiet: true }); r.binned = (await a.myTemplates()).length === r.listed.length - 1;
+    await a.restoreBoard(id, { quiet: true }); r.back = (await a.myTemplates()).some((b) => b.id === id) && !(await a.listBoards()).some((b) => b.id === id);
+    // gone for good takes its note with it
+    await a.deleteBoard(id); r.forgotten = !M.isTemplate(a.settings, id);
+    a.panels.close(); a.newBoard(true);
+    for (const x of [source, made, second]) await a.deleteBoard(x);
+    a.settings.templates = templatesBefore; a.saveSettings(); a.store.clear(); a.setTool('select');
+    return r;
+  `);
+  check('a board is saved as a template and stays open as it was; an empty one is not',
+    mineT.empty === null && mineT.saved && mineT.stillOpen, JSON.stringify(mineT));
+  check('a template shows under Templates with its picture, and not among My boards',
+    mineT.listed[0] && mineT.listed[0][0] === true && mineT.listed[0][1] === 'My lesson' && mineT.listed[0][2] && mineT.notInBoards && mineT.sourceInBoards && mineT.card === 'My lesson' && mineT.button, JSON.stringify(mineT));
+  check('choosing it makes a new board with everything on it, and the template itself never changes',
+    mineT.made.fresh && mineT.made.name === 'My lesson' && mineT.made.objects === 2 && mineT.made.pages === 1 && mineT.made.picture && mineT.made.inBoards && mineT.templateObjects === 2 && mineT.secondName === 'My lesson 2', JSON.stringify(mineT));
+  check('templates travel beside the boards, and a new board gets today on its dated sheets',
+    mineT.travels && mineT.again === false && JSON.stringify(mineT.dated) === JSON.stringify(['2026-12-24', true, true, 'b']), JSON.stringify(mineT));
+  check('a template goes to the Bin and comes back a template; deleted for good, it is forgotten',
+    mineT.binned && mineT.back && mineT.forgotten, JSON.stringify(mineT));
+
   /*
    * What varying the width costs, and what it must not undo.
    *
@@ -4635,10 +4828,13 @@ async function run(win, app) {
     // a drag that sets off straight away is a stroke, not a hold
     a.setTool('pen'); a.setSelection([]); it.action = null; it.pointers.clear();
     const wasAt = { x: moved.x, y: moved.y };
+    // resting at the end of a long line straightens it (hold to straighten, tested on its own): not the question here
+    const holdWas = a.settings.holdToShape; a.settings.holdToShape = false;
     it.onDown(mk(8320, 8170, 1));
     for (let i = 1; i <= 8; i++) it.onMove(mk(8320 + i * 25, 8170 + i * 12, 1));
     await wait(650);
     it.onUp(mk(8520, 8266, 0));
+    a.settings.holdToShape = holdWas;
     r.dragStillDraws = strokes() === inkBefore + 1;
     r.dragDidNotMoveIt = moved.x === wasAt.x && moved.y === wasAt.y;
 
@@ -4666,7 +4862,7 @@ async function run(win, app) {
     held.becameAMove && held.gotSelected && held.leftNoInk);
   check('and dragging then actually moves it', held.actuallyMoved);
   check('while a finger that sets off straight away still draws',
-    held.dragStillDraws && held.dragDidNotMoveIt);
+    held.dragStillDraws && held.dragDidNotMoveIt, JSON.stringify(held));
   check('a stylus pausing mid-word is still writing, not picking things up',
     held.penStillWritingAt560);
   check('but a stylus held on purpose picks the object up like a finger does',

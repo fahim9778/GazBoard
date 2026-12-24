@@ -52,6 +52,7 @@ export function findActions(app) {
     { id: 'insert.voice', label: t('Voice note'), words: 'voice note audio record speak microphone mic sound explain', icon: 'mic', run: cmd('insert.voice'), show: () => voiceAvailable() },
     { id: 'insert.boardlink', label: t('Link to a board…'), words: 'link board mention @', icon: 'link', key: '@', run: cmd('insert.boardlink') },
     { id: 'panel.templates', label: t('Templates…'), words: 'template paper lined staff music graph paper', icon: 'template', run: () => app.panels.templates() },
+    { id: 'board.saveTemplate', label: t('Save this board as a template'), words: 'template save own mine reuse starting point', icon: 'template', run: cmd('board.saveTemplate') },
     { id: 'panel.canvas', label: t('Canvas…'), words: 'canvas background colour color grid dots lines paper', icon: 'palette', run: () => app.panels.background() },
     { id: 'view.ruler', label: app.ruler?.visible ? t('Hide ruler') : t('Show ruler'), words: 'ruler protractor set square triangle angle measure straight', icon: 'ruler', key: 'Ctrl+R', run: cmd('ruler') },
     // teaching
@@ -234,7 +235,9 @@ export function tipList(app) {
     { id: 'record', title: t('Record a lesson'), text: t('Record your voice and the board together as one video.'), icon: 'record', run: cmd('lesson.record'), show: () => lessonAvailable() },
     { id: 'present', title: t('Present'), text: t('Fill the screen with the board. Page Down or a presentation clicker turns the pages.'), icon: 'present', run: cmd('view.present') },
     { id: 'bin', title: t('The Bin'), text: t('Deleted a board by mistake? It waits in the Bin in My boards for 30 days.'), icon: 'trash', run: () => openBin(app) },
-    { id: 'backup', title: t('Back up all my boards…'), text: t('Every board, picture and folder in one file, to keep safe or carry to another device.'), icon: 'folder', run: cmd('boards.backup') }
+    { id: 'backup', title: t('Back up all my boards…'), text: t('Every board, picture and folder in one file, to keep safe or carry to another device.'), icon: 'folder', run: cmd('boards.backup') },
+    { id: 'holdShape', title: t('Hold to straighten'), text: t('Draw a circle or a box, keep the pen still for a moment before you lift it, and it becomes a clean shape.'), icon: 'shapes', run: () => app.setTool('pen') },
+    { id: 'myTemplates', title: t('My templates'), text: t('Set up a board the way your class starts, save it as a template, and begin every lesson from it.'), icon: 'template', run: () => app.panels.templates() }
   ];
   return T.filter((x) => !x.show || safe(x.show));
 }

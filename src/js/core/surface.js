@@ -71,6 +71,7 @@ export class Surface {
     this.hoverId = null;
     this._raf = null;
     this._warming = null;      // handle of a queued idle rebuild, see warmFreeze()
+    this.wetShape = null;      // { of: stroke, shape } - the clean shape a held stroke has snapped to
     this.wetTail = null;       // where the pen is about to be, drawn ahead of the live stroke - see Interaction.predictTail
     this._onFrame = this._onFrame.bind(this);
 
@@ -984,8 +985,8 @@ export class Surface {
     const cam = this.cam, pages = this.store.doc.pages;
     ctx.setTransform(this.dpr * cam.z, 0, 0, this.dpr * cam.z, this.dpr * cam.x, this.dpr * cam.y);
     const onload = () => this.invalidate();
-    const one = (obj) => {
-      if (!obj || !obj.points || obj.points.length < 2) return;
+    const one = (obj, shape = false) => {
+      if (!obj || (!shape && (!obj.points || obj.points.length < 2))) return;
       const wi = pages.length ? pageIndexForBox(pages, boundsOf(obj)) : -1;
       if (wi >= 0) {
         const r = pageRects(pages)[wi];
@@ -1002,6 +1003,9 @@ export class Surface {
      */
     if (only !== undefined) { one(only); return; }
     if (this.wetPieces) for (const piece of this.wetPieces) one(piece);
+    // held still and straightened: the clean shape stands in for the ink until the pen lifts
+    // (see Interaction.snapToShape). Tied to that very stroke, so it can never outlive it.
+    if (this.wet && this.wetShape && this.wetShape.of === this.wet) { one(this.wetShape.shape, true); return; }
     // the predicted tail (see Interaction.predictTail): only while it still belongs to these very points
     const tail = this.wetTail;
     if (this.wet && tail && tail.forPts === this.wet.points && tail.len === this.wet.points.length && tail.points.length) {

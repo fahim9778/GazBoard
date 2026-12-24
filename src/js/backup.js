@@ -127,7 +127,8 @@ export async function backupAllBoards(app, { pathFor } = {}) {
       app: 'GazBoard', kind: 'backup', version: 1, created: new Date().toISOString(),
       boards: entries,
       folders: Array.isArray(s.folders) ? s.folders : [],
-      boardFolders: s.boardFolders && typeof s.boardFolders === 'object' ? s.boardFolders : {}
+      boardFolders: s.boardFolders && typeof s.boardFolders === 'object' ? s.boardFolders : {},
+      templates: s.templates && typeof s.templates === 'object' ? s.templates : {}
     }, null, 1));
     const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 3 } },
       (m) => toast.set(null, 0.8 + (m.percent / 100) * 0.2));
@@ -218,7 +219,7 @@ export async function restoreBackupBytes(app, bytes, { onProgress } = {}) {
   onProgress?.(boardFiles.length, boardFiles.length);
 
   // the folders they were filed in: added to the ones here, never replacing them
-  if (manifest && (Array.isArray(manifest.folders) || manifest.boardFolders)) {
+  if (manifest && (Array.isArray(manifest.folders) || manifest.boardFolders || manifest.templates)) {
     const folders = (Array.isArray(manifest.folders) ? manifest.folders : [])
       .filter((f) => f && PLAIN_ID.test(String(f.id || '')) && (f.parent == null || PLAIN_ID.test(String(f.parent))));
     const boardFolders = {};
@@ -227,8 +228,12 @@ export async function restoreBackupBytes(app, bytes, { onProgress } = {}) {
       if (!PLAIN_ID.test(b) || !PLAIN_ID.test(String(f))) continue;
       boardFolders[remap[b] || b] = f;
     }
+    const templates = {};
+    for (const [b, at] of Object.entries(manifest.templates && typeof manifest.templates === 'object' ? manifest.templates : {})) {
+      if (PLAIN_ID.test(b)) templates[remap[b] || b] = at;
+    }
     // removedFolders is left out on purpose: a backup must never delete a folder here
-    app.takeCatalogue({ version: 1, folders, boardFolders });
+    app.takeCatalogue({ version: 1, folders, boardFolders, templates });
     app.queueCatalogue?.({ now: true });
   }
   await app.refreshBoardDirectory?.();

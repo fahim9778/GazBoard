@@ -92,6 +92,33 @@ export function createPanels(app) {
 
   /* ---------------- templates ---------------- */
   const thumbCache = new Map();
+
+  /** My templates, at the top of the panel: save this board as one, start a board from one, put one in the Bin. */
+  function myTemplates() {
+    const sec = h('div', { class: 'section', 'data-my-templates': '1' }, h('h5', {}, t('My templates')));
+    const grid = h('div', { class: 'tpl-grid' });
+    const save = h('button', { class: 'btn', 'data-save-template': '1', style: 'width:100%;margin-bottom:12px', onclick: () => app.saveAsTemplate() }, t('Save this board as a template'));
+    const note = h('p', { style: 'margin:0;color:var(--text-2);font-size:12.5px' }, t('Set a board up the way you like to start, then save it here. Choosing it makes a new board from it.'));
+    note.hidden = true;
+    sec.append(save, grid, note);
+    app.myTemplates().then((list) => {
+      note.hidden = list.length > 0;
+      for (const b of list) {
+        const name = b.name || t('My template');
+        const btn = h('button', { class: 'tpl', title: name, 'data-template': b.id },
+          b.thumb ? h('img', { class: 'thumb', src: b.thumb, alt: '' }) : h('span', { class: 'thumb tpl-blank', html: icon('template', 26) }),
+          h('span', { class: 'name rt-name' }, name));
+        btn.addEventListener('click', async () => { if (await app.newFromTemplate(b.id)) close(); });
+        const bin = h('button', { class: 'icon-btn tpl-bin', title: t('Move to the Bin'), 'aria-label': t('Move to the Bin'), 'data-bin-template': b.id, html: icon('trash', 15),
+          onclick: async () => { await app.binBoard(b.id); templatesChanged(); } });
+        grid.appendChild(h('div', { class: 'tpl-mine' }, btn, bin));
+      }
+    });
+    return sec;
+  }
+  /** Drawn again if the panel is up - a template was saved, or came or went. */
+  const templatesChanged = () => { if (currentKey === 'templates') rerender(); };
+
   function templates() {
     if (app.viewMode) { app.hintViewMode(); return; }
     open('templates', t('Templates'), () => {
@@ -101,6 +128,7 @@ export function createPanels(app) {
         groups.get(t.group).push(t);
       }
       const wrap = h('div', {});
+      wrap.appendChild(myTemplates());
       wrap.appendChild(h('p', { style: 'margin:0 0 14px;color:var(--text-2);font-size:13px' },
         t('Templates are added to the board — your existing content is kept. Canvas sizes only change the shape of the page.')));
       for (const [group, list] of groups) {
@@ -1050,6 +1078,19 @@ export function createPanels(app) {
     sel.addEventListener('change', () => { app.settings.handwritingLang = sel.value; app.saveSettings(); });
     return sel;
   }
+  /** What the button on the side of a stylus does (Interaction.penButtonJob). */
+  function penButtonPicker() {
+    const sel = h('select', { class: 'lang-select', 'aria-label': t('Pen side button'), 'data-pen-button': '' });
+    const now = app.interaction.penButtonJob();
+    for (const [id, name] of [['erase', t('Erase')], ['lasso', t('Lasso select')], ['laser', t('Laser pointer')],
+      ['undo', t('Undo')], ['lastPen', t('Last pen')], ['menu', t('Right-click menu')]]) {
+      const o = h('option', { value: id }, name);
+      if (id === now) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => { app.settings.penButton = sel.value; app.saveSettings(); });
+    return sel;
+  }
   /** The microphone voice notes and lesson recordings use. The list fills in once the device answers. */
   function micPicker() {
     const sel = h('select', { class: 'lang-select', 'aria-label': t('Microphone'), 'data-mic-select': '' });
@@ -1367,13 +1408,14 @@ export function createPanels(app) {
           h('h5', {}, t('Inking')),
           row(t('Straighten shapes I draw'), mkToggle(() => s.inkToShape, (v) => (s.inkToShape = v)),
             t('Off by default: ink is kept exactly as you drew it. Switch on and a hand-drawn circle, box or arrow snaps to a clean shape when you lift the pen — one undo returns your ink.')),
+          row(t('Hold to straighten'), mkToggle(() => s.holdToShape !== false, (v) => (s.holdToShape = v)),
+            t('On (default): draw a circle, a box or a line, keep the pen still for a moment before lifting it, and it becomes a clean shape. Keep moving and it turns back to ink. Writing of an ordinary size is left alone, and one undo returns what you drew.')),
           row(t('Pressure sensitivity'), mkToggle(() => s.pressure, (v) => (s.pressure = v)),
             t('Vary ink width with how hard you press - within a stroke, not just between strokes. Works with a graphics tablet, a Surface pen or an S Pen; a mouse or a finger reports no pressure and draws at one width.')),
           row(t('Pencil sound'), mkToggle(() => s.pencilSound !== false, (v) => (s.pencilSound = v)),
             t('A soft scratch while you draw with the pencil. It follows how fast you move.')),
-          row(t('Pen side button rubs out'), mkToggle(() => s.penButtonErases !== false,
-            (v) => (s.penButtonErases = v)),
-            t('Hold the button on the side of your stylus while you draw and it erases instead, the way it does in Samsung\u2019s own apps. Turning a pen over to use its blunt end always erases and is not affected by this. Switch off if you would rather that button opened the right-click menu.')),
+          row(t('Pen side button'), penButtonPicker(),
+            t('What the button on the side of your stylus does. Erase, Lasso and Laser pointer last for as long as you hold it and draw. Undo and Last pen happen once each time: hold the button and touch the board. Turning a pen over to use its blunt end always erases.')),
           row(t('Draw with the mouse'), mkChoice(
             [['auto', t('Auto')], ['yes', t('Always')], ['no', t('Never')]],
             () => s.inkWithMouse,
@@ -2938,6 +2980,6 @@ export function createPanels(app) {
   function fontsChanged() { if (currentKey === 'settings') rerender(); }
 
   /** My boards, drawn again if it is up - boards and folders changed underneath it. */
-  const boardsChanged = () => { if (currentKey === 'boards') boards({ stay: true }); };
-  return { templates, background, settings, sharing, boards, close, syncChanged, fontsChanged, boardsChanged, refreshStorage() { if (currentKey === 'settings') rerender(); else if (currentKey === 'boards') boards({ stay: true }); }, get open() { return !!currentKey; }, get page() { return currentKey === 'boards' && panel.classList.contains('page'); } };
+  const boardsChanged = () => { if (currentKey === 'boards') boards({ stay: true }); else templatesChanged(); };
+  return { templates, background, settings, sharing, boards, close, syncChanged, fontsChanged, boardsChanged, templatesChanged, refreshStorage() { if (currentKey === 'settings') rerender(); else if (currentKey === 'boards') boards({ stay: true }); }, get open() { return !!currentKey; }, get page() { return currentKey === 'boards' && panel.classList.contains('page'); } };
 }

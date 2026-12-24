@@ -80,6 +80,24 @@ const PALM_SIZE = 80;
  */
 const HOLD_JITTER = 1.5;
 const HOLD_TRAVEL = 18;
+/*
+ * Hold to straighten: draw a shape, keep the pen down and still for a moment,
+ * and it becomes the clean shape.
+ *
+ * Writing must never set this off, so three things have to be true at once: the
+ * pen has not left a spot a few pixels wide for STILL_MS, what it drew is
+ * bigger than handwriting usually is (SNAP_MIN across for a closed shape,
+ * SNAP_MIN_LINE long for a line, on screen), and it is recognised as a shape.
+ * Moving on by STILL_LEAVE before lifting takes it back to ink, with every
+ * point still there, so nothing is lost by pausing.
+ */
+const STILL_MS = 600;
+const STILL_SLOP = 5;
+const STILL_LEAVE = 14;
+const SNAP_MIN = 90;
+const SNAP_MIN_LINE = 140;
+/** What a stylus's side button can be asked to do ('menu' leaves it to the system, as a right-click). */
+export const PEN_BUTTON_JOBS = ['erase', 'lasso', 'laser', 'undo', 'lastPen', 'menu'];
 const HANDLE_GRAB = 12;   // forgiving grab radius around a handle's 9px dot
 
 /** Gestures that should keep going while the canvas scrolls beneath them. */
@@ -119,6 +137,8 @@ export class Interaction {
     this._edgeRaf = null;
     this.rightPan = null;       // an in-flight right-button drag
     this._eatNextMenu = false;  // a right-drag must not end in a context menu
+    this._sidePress = null;     // the pen whose side button is doing its job (see penButtonPress)
+    this._sideUntil = 0;
 
     const c = this.canvas;
     c.addEventListener('pointerdown', (e) => this.onDown(e));
@@ -216,6 +236,8 @@ export class Interaction {
       // A right-DRAG panned the canvas, so it is not a right-CLICK: swallow the
       // menu this once. A plain right-click never sets this and is unaffected.
       if (this._eatNextMenu) { this._eatNextMenu = false; return; }
+      // the side button was given a job of its own: the right-click Windows makes of it is not a menu
+      if (this._sidePress != null || performance.now() < this._sideUntil) return;
       // Some platforms raise contextmenu on press rather than release. There
       // the menu wins and the drag is abandoned, which is exactly what happened
       // before this existed - the feature is simply not gained there, and
@@ -274,8 +296,11 @@ export class Interaction {
      * what keeps right-drag panning and the context menu working exactly as
      * they did on a Wacom whose owner has mapped the button to right-click.
      */
-    if (e.pointerType === 'pen' && this.app.settings.penButtonErases !== false
-        && (e.buttons & 2)) return 'eraser';
+    if (e.pointerType === 'pen' && (e.buttons & 2)) {
+      const job = this.penButtonJob();
+      if (job === 'erase') return 'eraser';
+      if (job === 'lasso' || job === 'laser') return job;
+    }
     if (e.button === 2) return 'select';
     // Whiteboard's rule: once a stylus is in play the mouse stops being a pen
     // and becomes a POINTER - it selects and drags objects, and pans the empty
@@ -296,6 +321,35 @@ export class Interaction {
         && (this.tool === 'pen' || this.tool === 'highlighter'))
       return 'mousePointer';
     return this.tool;
+  }
+
+  /** What the button on the side of the stylus is for (Settings → Inking). */
+  penButtonJob() {
+    const s = this.app.settings;
+    if (PEN_BUTTON_JOBS.includes(s.penButton)) return s.penButton;
+    return s.penButtonErases === false ? 'menu' : 'erase';     // nobody has chosen: the switch it used to be
+  }
+
+  /**
+   * Is this press the stylus's side button being used for its job? Returns the job, or null.
+   *
+   * Devices report it in two ways. An S Pen says "tip down, and the side button
+   * too" (button 0, buttons 3). Windows says "right button" (button 2), with the
+   * tip down or in the air. The second kind has always opened the menu or panned
+   * the board, so it only gets a job once somebody has chosen one here. A tool
+   * needs the tip on the glass; undo and last pen are a single click, so for
+   * those a press in the air will do. Never while something is being drawn: a
+   * squeeze mid-word must not take the pen away.
+   */
+  penButtonPress(e) {
+    if (e.pointerType !== 'pen' || this.action || this.pointers.has(e.pointerId)) return null;
+    const right = e.button === 2;
+    if (!right && !(e.buttons & 2)) return null;
+    if (right && !PEN_BUTTON_JOBS.includes(this.app.settings.penButton)) return null;
+    const job = this.penButtonJob();
+    if (job === 'menu') return null;
+    if (right && !(e.pressure > 0) && job !== 'undo' && job !== 'lastPen') return null;
+    return job;
   }
 
   /**
@@ -321,7 +375,17 @@ export class Interaction {
   /* ------------------------------------------------------------ */
   onDown(e) {
     this._heardAt = performance.now();             // a hand at work (see isBusy, in the constructor)
-    if (e.button === 2) {
+    // a fresh press of the pen or mouse: whatever the last one was, it is over (a resting palm says nothing)
+    if (e.pointerType !== 'touch') this._sidePress = null;
+    const side = this.penButtonPress(e);
+    if (side && e.button === 2) this._sidePress = e.pointerId;
+    if (side === 'undo' || side === 'lastPen') {
+      this.app.hideMenus();
+      if (side === 'undo') this.app.command('undo'); else this.app.lastPen();
+      this.surface.invalidate();
+      return;
+    }
+    if (e.button === 2 && !side) {
       this.app.hideMenus();
       // Right-drag pans, for anyone without a pen, a middle button or a
       // trackpad. It starts nothing that touches the document, and a right
@@ -854,6 +918,7 @@ export class Interaction {
 
     this.lastMotion = { sp, mods: { shift: e.shiftKey, alt: e.altKey }, pressure: this.pressure(e) };
     this.applyMotion(sp, this.lastMotion.mods, e);
+    if (this.action && this.action.type === 'draw') this.watchStill(sp);
     if (this.action && this.action.type === 'erase') this.placeRing(sp, this.action.radiusPx);
     this.updateEdgePan();
     /*
@@ -996,6 +1061,7 @@ export class Interaction {
           const lying = a.tiltSum / a.tiltN;
           if (lying > 0.05) a.obj.tilt = +lying.toFixed(2); else delete a.obj.tilt;
         }
+        if (a.snapped) { this.surface.wetTail = null; break; }     // the clean shape is showing, not the ink
         this.sendInkTrail(e, a, wp, pressure);
         this.surface.wetTail = this.predictTail(e, a);
         break;
@@ -1196,6 +1262,7 @@ export class Interaction {
   }
 
   onUp(e) {
+    if (e.pointerId === this._sidePress) { this._sidePress = null; this._sideUntil = performance.now() + 600; }
     if (e.pointerType === 'pen') { this._penAt = performance.now(); this._penSp = this.surface.screenPoint(e); this._mouseSp = null; }
     if (this.rightPan && e.pointerId === this.rightPan.id) {
       const moved = this.rightPan.moved;
@@ -2227,6 +2294,81 @@ export class Interaction {
     a.obj.points = [];
   }
 
+  /* ---- hold to straighten (see STILL_MS) ---- */
+
+  /** Could this stroke be straightened by holding still? Plain pen ink, all in one piece, off the ruler. */
+  canSnap(a) {
+    const o = a.obj;
+    return this.app.settings.holdToShape !== false && !this.app.viewMode && o.tool === 'pen'
+      && o.effect !== 'pencil' && o.effect !== 'neon'
+      && !a.straight && !a.ruled && !a.edgePending && !a.blocked && !a.offView
+      && !(a.pieces && a.pieces.length) && !this.secondaryPan;
+  }
+
+  /**
+   * Called for every move of a stroke, so it does next to nothing: it notes when
+   * the pen last left its spot. One timer looks at that note now and then, and
+   * the shape is only worked out once the pen has truly stopped.
+   */
+  watchStill(sp) {
+    const a = this.action;
+    if (a.snapped) {
+      if (a.straight || (a.pieces && a.pieces.length) || Math.hypot(sp.x - a.stillSp.x, sp.y - a.stillSp.y) > STILL_LEAVE) {
+        a.snapped = null;                    // on the move again: it was ink after all
+        this.surface.wetShape = null;
+      } else return;
+    } else if (a.stillSp && Math.hypot(sp.x - a.stillSp.x, sp.y - a.stillSp.y) <= STILL_SLOP) return;
+    a.stillSp = sp;
+    a.stillAt = performance.now();
+    a.stillTried = false;
+    if (!a.stillTimer) this.armStill(a, STILL_MS);
+  }
+
+  armStill(a, wait) {
+    a.stillTimer = setTimeout(() => {
+      a.stillTimer = null;
+      if (this.action !== a || a.snapped || a.stillTried) return;
+      const left = STILL_MS - (performance.now() - a.stillAt);
+      if (left > 8) { this.armStill(a, left); return; }
+      a.stillTried = true;                   // not a shape: asked once, until the pen moves again
+      this.snapToShape(a);
+    }, wait);
+  }
+
+  /** The pen is resting at the end of a stroke: show the clean shape, if it drew one. */
+  snapToShape(a) {
+    if (!this.canSnap(a)) return false;
+    const o = a.obj, z = this.surface.cam.z;
+    const b = bboxOfPoints(o.points);
+    if (Math.hypot(b.w, b.h) * z < SNAP_MIN) return false;
+    const r = this.shapeIn(o);
+    if (!r) return false;
+    if ((r.kind === 'line' || r.kind === 'arrow') && Math.hypot(r.w, r.h) * z < SNAP_MIN_LINE) return false;
+    a.snapped = r;
+    this.surface.wetTail = null;
+    this.surface.wetShape = { of: o, shape: this.shapeFromInk(o, r) };
+    this.surface.invalidate();
+    return true;
+  }
+
+  /** The shape this ink was meant to be, or null: classified AND actually shaped like it. */
+  shapeIn(obj) {
+    const r = recognize(obj.points);
+    if (!r || !(r.confidence > 0.6)) return null;
+    return (r.fit ?? fitError(obj.points, r.kind, r)) < MAX_FIT_ERROR ? r : null;
+  }
+
+  shapeFromInk(obj, r) {
+    const shape = {
+      id: uid('sh'), type: 'shape', kind: r.kind === 'circle' ? 'ellipse' : r.kind,
+      x: r.x, y: r.y, w: r.w, h: r.h, rotation: r.rotation || 0,
+      stroke: obj.color, fill: 'none', lineWidth: Math.max(2, obj.width * 0.9),
+      attachedTo: obj.attachedTo
+    };
+    if (r.kind === 'parallelogram') shape.skew = r.skew;
+    return shape;
+  }
+
   /** The stroke as a straight line from its first point to `to` (see the Shift note in the 'draw' move). */
   drawStraight(a, to, pressure) {
     const p0 = a.obj.points[0];
@@ -2338,18 +2480,12 @@ export class Interaction {
 
     // a pencil sketch stays a sketch: guide lines are meant to be rough. A neon line stays a
     // glowing line too: a shape has no glow, and straightening it would put the light out.
-    if (this.app.settings.inkToShape && obj.tool === 'pen' && obj.effect !== 'pencil' && obj.effect !== 'neon' && !a.straight) {
-      const r = recognize(obj.points);
-      // classified AND actually shaped like the thing it was classified as
-      const fit = r ? (r.fit ?? fitError(obj.points, r.kind, r)) : 1;
-      if (r && r.confidence > 0.6 && fit < MAX_FIT_ERROR) {
-        const shape = {
-          id: uid('sh'), type: 'shape', kind: r.kind === 'circle' ? 'ellipse' : r.kind,
-          x: r.x, y: r.y, w: r.w, h: r.h, rotation: r.rotation || 0,
-          stroke: obj.color, fill: 'none', lineWidth: Math.max(2, obj.width * 0.9),
-          attachedTo: obj.attachedTo
-        };
-        if (r.kind === 'parallelogram') shape.skew = r.skew;
+    // Held still until it snapped, the shape on screen is the one that is kept, whatever that setting says.
+    const held = a.snapped || null;
+    if (held || (this.app.settings.inkToShape && obj.tool === 'pen' && obj.effect !== 'pencil' && obj.effect !== 'neon' && !a.straight)) {
+      const r = held || this.shapeIn(obj);
+      if (r) {
+        const shape = this.shapeFromInk(obj, r);
         this.store.commit('ink to shape', [
           { t: 'del', id: obj.id, obj: structuredClone(obj), index: this.store.indexOf(obj.id) },
           { t: 'add', obj: shape }

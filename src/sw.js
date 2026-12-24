@@ -64,6 +64,7 @@ const PRECACHE_ASSETS = [
   './js/core/erase.js',
   './js/core/folders.js',
   './js/core/bin.js',
+  './js/core/mytemplates.js',
   './js/contact.js',
   './js/core/recent.js', './js/core/pencilsound.js',
   './js/core/maths.js',

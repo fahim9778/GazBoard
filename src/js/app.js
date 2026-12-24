@@ -27,6 +27,7 @@ import { objectRuns, runsToHtml, htmlToRuns, normalizeRuns, AUTO_INK } from './c
 import { folderOf, folderPath, folderList, createFolder, renameFolder, moveBoard, catalogueOf, mergeCatalogue } from './core/folders.js';
 import * as Recent from './core/recent.js';
 import * as Bin from './core/bin.js';
+import * as Mine from './core/mytemplates.js';
 import { TextEditor } from './ui/textedit.js';
 import { MathEditor } from './ui/mathedit.js';
 import { GraphEditor } from './ui/graphedit.js';
@@ -44,7 +45,7 @@ import { VoiceNotes } from './ui/voice.js';
 import { showContextMenu, updateSelectionBar } from './ui/contextmenu.js';
 import { PhoneCard } from './ui/phonecard.js';
 import { LessonRecorder } from './lesson.js';
-import { RadialMenu } from './ui/radial.js';
+import { RadialMenu, rememberRecentPen } from './ui/radial.js';
 import { closePopover, popoverOpen, openPopover, h } from './ui/popover.js';
 import { icon } from './ui/icons.js';
 import { PENS, penById, rememberPen, heldPenId, FONTS } from './ui/palettes.js';
@@ -91,7 +92,7 @@ export const DEFAULT_SETTINGS = {
   emojiChar: '\u2705', emojiSize: 96, emojiRecent: [], recentBoards: [],
   textColor: '#201f1e', textSize: 32, textFont: 'hand',
   shapeKind: 'rect', arrowRoute: 'straight', shapeStroke: '#201f1e', shapeFill: 'none', shapeLineWidth: 3, shapeDash: null,
-  inkToShape: false, inkToShapeTold: 0, pressure: true, wheelZoom: false, returnToSelect: true, autosave: true,
+  inkToShape: false, inkToShapeTold: 0, holdToShape: true, pressure: true, wheelZoom: false, returnToSelect: true, autosave: true,
   showGroupOutlines: true,
   // a Stoic line under "Happy Inking !!" on an empty board, never on the board itself (core/quotes.js)
   stoicQuotes: true,
@@ -144,6 +145,11 @@ export const DEFAULT_SETTINGS = {
   // Samsung's own apps. A pen's flip-over tail always erases and is not
   // affected by this. See effectiveTool() in tools.js.
   penButtonErases: true,
+  // What that button does: 'erase', 'lasso', 'laser', 'undo', 'lastPen' or 'menu'. Null until somebody
+  // chooses, and then penButtonErases (the switch this replaced) decides. See penButtonJob() in tools.js.
+  penButton: null,
+  // boards kept as starting points (core/mytemplates.js)
+  templates: {},
   // Sharing boards over the local network. Off, and off for everyone who
   // upgrades: nothing binds a port, announces itself or listens for anything
   // until this is switched on by hand. See initSync().
@@ -399,6 +405,7 @@ class App {
       s.folders = Array.isArray(s.folders) ? s.folders.map((f) => ({ ...f })) : [];
       s.boardFolders = s.boardFolders && typeof s.boardFolders === 'object' ? { ...s.boardFolders } : {};
       s.bin = s.bin && typeof s.bin === 'object' && !Array.isArray(s.bin) ? { ...s.bin } : {};
+      s.templates = s.templates && typeof s.templates === 'object' && !Array.isArray(s.templates) ? { ...s.templates } : {};
       s.unbinned = s.unbinned && typeof s.unbinned === 'object' && !Array.isArray(s.unbinned) ? { ...s.unbinned } : {};
       return s;
     } catch { return { ...DEFAULT_SETTINGS }; }
@@ -1139,6 +1146,7 @@ class App {
     try { removed = (await window.board.boards.remove(id)) !== false; } catch { removed = false; }
     if (!removed) { this.toast(t('Could not delete this board')); return false; }
     // deleted on purpose, here: nothing to mark as missing, it simply goes
+    if (Mine.forget(this.settings, id)) this.keepBin();
     if (Recent.forget(this.settings, id)) this.keepRecent();
     this.refreshBoardDirectory();          // links to it now say it is gone
     if (wasOpen) {
@@ -1488,6 +1496,26 @@ class App {
   /* ---------------- tools & selection ---------------- */
   /** The tools that arm themselves and wait for you to drop something. */
   static PLACING = ['note', 'text', 'shape', 'emoji', 'table'];
+
+  /**
+   * The pen you had before this one, for the stylus's side button. From any
+   * other tool it is simply the pen again; with the pen in hand it swaps to
+   * the pen used before, and pressing once more swaps back.
+   */
+  lastPen() {
+    if (this.viewMode) { this.hintViewMode(); return; }
+    const s = this.settings;
+    if (this.tool !== 'pen') { this.setTool('pen'); return; }
+    const held = heldPenId(s);
+    rememberRecentPen(s, held);
+    const back = (s.recentPens || []).find((id) => id !== held && penById(s, id)) || PENS.find((p) => p.id !== held)?.id;
+    const pen = back && penById(s, back);
+    if (!pen) return;
+    s.activePen = pen.id; s.penColor = pen.color; s.penEffect = pen.effect;
+    rememberRecentPen(s, pen.id);
+    this.saveSettings();
+    this.toast(pen.label, 'pen', 900);
+  }
 
   setTool(tool) {
     // View mode keeps only the hand, the laser and the highlighter (whose marks fade)
@@ -2773,6 +2801,64 @@ class App {
     this.toast(t('{name} added', { name: tpl.name }));
   }
 
+  /* ---------------- my templates (core/mytemplates.js) ---------------- */
+  /** My templates, newest first: the boards kept as starting points. */
+  async myTemplates() {
+    let list = [];
+    try { list = (await window.board.boards.list()) || []; } catch { return []; }
+    return Mine.mine(this.settings, list).filter((b) => !Bin.isBinned(this.settings, b.id));
+  }
+
+  /** Keep the board on screen as a template. The board itself stays open, exactly as it is. */
+  async saveAsTemplate(name = null) {
+    if (this.viewMode) { this.hintViewMode(); return null; }
+    this.commitTextEdit();
+    if (!this.store.count && !this.pageCount) { this.toast(t('Put something on the board first, then save it as a template'), 'help'); return null; }
+    const own = this.store.doc.name;
+    if (name === null) {
+      name = await this.promptText(t('Save as a template'),
+        t('The board you have open stays as it is. A copy of it is kept under Templates, ready to start new boards from.'),
+        { value: own && own !== 'Untitled board' && own !== t('Untitled board') ? own : '', placeholder: t('Template name'), confirmLabel: t('Save') });
+      if (name === null || name === undefined) return null;
+    }
+    name = String(name).trim() || t('My template');
+    const id = uid('b');
+    try {
+      await this.persist({ force: true });
+      const data = await window.board.boards.load(this.store.doc.id);
+      if (!data) throw new Error('not saved');
+      const doc = Mine.boardFromTemplate(data, { id, name, today: todayStamp() });
+      // noted first, so it is never seen among My boards, not even for a moment
+      Mine.mark(this.settings, id);
+      this.keepBin();
+      await window.board.boards.save({ id, json: JSON.stringify(doc), setLast: false });
+    } catch (e) {
+      console.warn('[templates] could not save:', e);
+      if (Mine.forget(this.settings, id)) this.keepBin();
+      this.toast(t('Could not save the template'), 'help');
+      return null;
+    }
+    this.toast(t('Saved as a template: {name}', { name }), 'template');
+    this.panels?.templatesChanged?.();
+    return id;
+  }
+
+  /** Start a new board from one of my templates. The template is left as it was saved. */
+  async newFromTemplate(id) {
+    if (this.viewMode) { this.hintViewMode(); return false; }
+    this.commitTextEdit();
+    let data = null, list = [];
+    try { data = await window.board.boards.load(id); list = await this.listBoards(); } catch { /* said below */ }
+    if (!data) { this.toast(t('Could not open that template'), 'help'); return false; }
+    const doc = Mine.boardFromTemplate(data, { id: uid('b'), name: uniqueBoardName(data.name, list), today: todayStamp() });
+    try {
+      await window.board.boards.save({ id: doc.id, json: JSON.stringify(doc) });
+    } catch { this.toast(t('Could not make the board')); return false; }
+    await this.loadBoard(doc, { claimed: true, silent: true });
+    this.toast(t('New board from “{name}”', { name: data.name }), 'template');
+    return true;
+  }
+
   /* ---------------- commands ---------------- */
   /** Commands that change the board, refused in View mode. Looking, copying out and exporting stay. */
   static VIEW_BLOCKED = /^(undo|redo|edit\.(?!copy\b|copyPicture|copyText)|arrow\.|table\.|order\.|insert\.|curtain\.|page\.(add|duplicate|delete|fitContent)$)/;
@@ -2782,6 +2868,7 @@ class App {
     if (id === 'view.viewMode') { this.toggleViewMode(); return; }
     if (this.viewMode && App.VIEW_BLOCKED.test(id)) { this.hintViewMode(); return; }
     switch (id) {
+      case 'board.saveTemplate': this.saveAsTemplate(); return;
       case 'undo': case 'edit.undo': this.textEditor.commit(); s.undo(); this.pruneSelection(); break;
       case 'redo': case 'edit.redo': this.textEditor.commit(); s.redo(); this.pruneSelection(); break;
 
@@ -5283,6 +5370,7 @@ class App {
       if (pen) {
         e.preventDefault();
         this.settings.activePen = pen.id;
+        rememberRecentPen(this.settings, pen.id);
         this.settings.penColor = pen.color;
         this.settings.penEffect = pen.effect;
         this.saveSettings();

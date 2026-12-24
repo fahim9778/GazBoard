@@ -940,6 +940,7 @@ export function openExportPopover(app, anchor) {
     menuItem(t('Replay how this board was drawn…'), 'play', () => app.command('board.replay'), { disabled: !app.store.count }),
     h('div', { class: 'menu-sep' }),
     menuItem(t('Save a copy (.gazboard)…'), 'doc', () => app.command('board.save'), { key: 'Ctrl+S' }),
+    menuItem(t('Save this board as a template'), 'template', () => app.command('board.saveTemplate')),
     menuItem(t('Open a board file…'), 'board', () => app.command('board.open'), { key: 'Ctrl+O' }),
     h('div', { class: 'menu-sep' }),
     menuItem(t('Back up all my boards…'), 'folder', () => app.command('boards.backup')),
