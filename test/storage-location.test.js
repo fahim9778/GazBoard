@@ -93,3 +93,33 @@ test('only GazBoard boards count as boards; other programs\' .json files are lef
   fs.writeFileSync(path.join(root, 'broken.json'), '{ not json');
   assert.equal(Storage.countBoards(root), 1, `counted ${Storage.countBoards(root)} in ${fs.readdirSync(root).join(', ')}`);
 });
+
+test('starting up asks the same questions without holding anything else back', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gazboard-storage-later-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const boards = path.join(root, 'boards'), app = path.join(root, 'app'), file = path.join(root, 'a.txt');
+  fs.mkdirSync(boards); fs.mkdirSync(app); fs.writeFileSync(file, 'x');
+  const link = path.join(root, 'link');
+  let linked = true;
+  try { fs.symlinkSync(boards, link, 'junction'); } catch { linked = false; }
+  const cases = [
+    [boards, { create: false, count: false }], [boards, {}], [path.join(root, 'gone'), { create: false }],
+    [file, { create: false }], ['relative', {}], [path.join(app, 'data'), { appPath: app }],
+    [path.join(boards, 'in'), { currentDir: boards }], [root, { protectedDir: boards }],
+    ...(linked ? [[link, { create: false, count: false }], [link, { currentDir: root }]] : [])
+  ];
+  for (const [dir, opts] of cases) {
+    const now = Storage.validateBoardsDir(dir, opts), later = await Storage.validateBoardsDirAsync(dir, opts);
+    assert.deepEqual(later, now, `${dir} ${JSON.stringify(opts)}: at once ${JSON.stringify(now)}, awaited ${JSON.stringify(later)}`);
+  }
+  assert.deepEqual(fs.readdirSync(boards), [], 'the test file it writes is taken away again');
+
+  // a folder that takes its time must not stop the rest of the program
+  const slow = fs.promises.writeFile;
+  fs.promises.writeFile = async (...a) => { await new Promise((r) => setTimeout(r, 300)); return slow(...a); };
+  let ticks = 0;
+  const clock = setInterval(() => { ticks++; }, 20);
+  try { assert.equal((await Storage.validateBoardsDirAsync(boards, { create: false, count: false })).ok, true); }
+  finally { clearInterval(clock); fs.promises.writeFile = slow; }
+  assert.ok(ticks >= 5, `the program kept running while the folder was slow: ${ticks} ticks in 300 ms`);
+});

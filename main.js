@@ -1,4 +1,5 @@
 'use strict';
+const codeAt = Date.now();      // for startup-time.txt: everything before this is Windows loading the program
 const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, screen, nativeTheme } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -278,6 +279,25 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: false } }
 ]);
 
+/*
+ * The page is about 90 small files, and each one only names the next ones once it has been read. Asked
+ * for one by one on a slow or cold disk, that is a long queue. So they are all read together, in the
+ * order they lie on the disk, just before the page asks; each is handed over once, and everything else
+ * (pictures, fonts, a page loaded again) is read as always.
+ */
+const pageFiles = new Map();
+const PAGE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+function readPageEarly() {
+  const add = (file) => { const got = fsp.readFile(file); got.catch(() => {}); pageFiles.set(file, got); };
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p); else if (e.name.endsWith('.js')) add(p);
+    }
+  };
+  try { add(path.join(SRC, 'css', 'app.css')); add(path.join(SRC, 'index.html')); walk(path.join(SRC, 'js')); } catch { /* read one by one, then */ }
+}
+
 function registerProtocol() {
   protocol.handle('app', (request) => {
     const url = new URL(request.url);
@@ -285,7 +305,11 @@ function registerProtocol() {
     if (rel === '/' || rel === '') rel = '/index.html';
     const target = path.normalize(path.join(SRC, rel));
     if (!target.startsWith(SRC)) return new Response('Forbidden', { status: 403 });
-    return net.fetch(pathToFileURL(target).toString());
+    const usual = () => net.fetch(pathToFileURL(target).toString());
+    const early = pageFiles.get(target);
+    if (!early) return usual();
+    pageFiles.delete(target);
+    return early.then((body) => new Response(body, { headers: { 'content-type': PAGE_TYPES[path.extname(target)] } }), usual);
   });
 }
 
@@ -934,7 +958,8 @@ async function applyStorageLocation(target, mode, reset = false) {
   let switched = false;
   let resumeWrites = null;
   try {
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    // while starting, the page has read nothing and has nothing to finish saving
+    if (storageIsReady && mainWindow && !mainWindow.isDestroyed()) {
       const ticket = `storage-flush:${Date.now()}:${Math.random()}`;
       const flushed = new Promise((resolve) => {
         const timer = setTimeout(() => { storageFlushes.delete(ticket); resolve(false); }, 10000);
@@ -962,7 +987,7 @@ async function applyStorageLocation(target, mode, reset = false) {
     }
     storageFallback = false;
     switched = true;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('storage:changed');
+    if (storageIsReady && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('storage:changed');
     let deleteToken;
     if (result.sourceBoards?.length || result.sourceAssetFiles?.length) {
       deleteToken = crypto.randomUUID();
@@ -978,7 +1003,7 @@ async function applyStorageLocation(target, mode, reset = false) {
   } finally {
     resumeWrites?.();
     storageSwitching = false;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('storage:resume', { ok: switched });
+    if (storageIsReady && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('storage:resume', { ok: switched });
   }
 }
 
@@ -1154,14 +1179,38 @@ async function openBoardPath(filePath) {
     // id; the renderer needs the path to tell them apart. See claimLocalBoard().
     data.origin = filePath;
     openedFromFile = true;
-    if (mainWindow && !mainWindow.isDestroyed()) send('board:open', data);
+    // a page still loading could not hear it: it is handed over the moment the page is in
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoadingMainFrame()) send('board:open', data);
     else pendingOpen = data;
   } catch (e) {
     dialog.showErrorBox('Could not open board', `${filePath}\n\n${e.message}`);
   }
 }
 
+/*
+ * The page starts loading before the boards folder has been checked - in Google Drive, right after the
+ * computer starts, that check alone can take many seconds. So every question the page asks waits here
+ * until the folder is known to be good: nothing is read or saved before that, exactly as before.
+ */
+let storageIsReady = false, storageNowReady = () => {};
+const storageReady = new Promise((resolve) => { storageNowReady = () => { storageIsReady = true; resolve(); }; });
+const answer = (channel, fn) => ipcMain.handle(channel, async (...args) => {
+  if (!storageIsReady) await storageReady;
+  return fn(...args);
+});
+
+/*
+ * One main window, always. Windows can deliver a second double-click while the first window is still
+ * being made; answering it with another window left one of the two never shown - and GazBoard running
+ * unseen after the other was closed.
+ */
+let makingWindow = false;
 function createWindow() {
+  if (makingWindow || (mainWindow && !mainWindow.isDestroyed())) return;
+  makingWindow = true;
+  try { makeMainWindow(); } finally { makingWindow = false; }
+}
+function makeMainWindow() {
   const saved = loadWindowState();
   mainWindow = new BrowserWindow({
     width: saved?.width ?? 1440, height: saved?.height ?? 900,
@@ -1221,7 +1270,7 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     startupMark('page ready');
     if (!splash) { reveal(); return; }
-    setTimeout(reveal, 6000);
+    storageReady.then(() => setTimeout(reveal, 6000));
   });
   mainWindow.webContents.once('did-finish-load', () => {
     if (pendingOpen) { send('board:open', pendingOpen); pendingOpen = null; }
@@ -1609,10 +1658,11 @@ function ipc() {
   ipcMain.on('app:startupDone', (_e, info) => {
     startupMark('board on screen');
     if (revealMainWindow) revealMainWindow();
+    pageFiles.clear();        // whatever the page never asked for
     const o = info && typeof info === 'object' ? info : {};
     writeStartupTimes({ 'page timings (ms since the page began)': JSON.stringify(o.page || {}) });
   });
-  ipcMain.handle('app:info', async () => ({
+  answer('app:info', async () => ({
     version: app.getVersion(), platform: process.platform,
     electron: process.versions.electron, chrome: process.versions.chrome, boardsDir: dataDir(),
     storage: await storageInfo(),
@@ -1633,8 +1683,8 @@ function ipc() {
     store: process.windowsStore ? 'msstore' : null
   }));
 
-  ipcMain.handle('storage:get', () => storageInfo({ count: true }));
-  ipcMain.handle('storage:choose', async () => {
+  answer('storage:get', () => storageInfo({ count: true }));
+  answer('storage:choose', async () => {
     // open where the boards are now (or were, when that folder has gone missing), as other apps do;
     // the usual place inside the app's own data is no help to anyone, so that one keeps the system's start
     const r = await dialog.showOpenDialog(mainWindow, {
@@ -1644,25 +1694,25 @@ function ipc() {
     if (r.canceled || !r.filePaths[0]) return { canceled: true };
     return checkPickedFolder(r.filePaths[0]);
   });
-  ipcMain.handle('safety:get', () => safetyInfo());
-  ipcMain.handle('safety:choose', async () => {
+  answer('safety:get', () => safetyInfo());
+  answer('safety:choose', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
       title: 'Choose where GazBoard keeps safety copies', properties: ['openDirectory', 'createDirectory'], defaultPath: safetyDir()
     });
     if (r.canceled || !r.filePaths[0]) return { canceled: true };
     return moveSafetyCopies(r.filePaths[0]);
   });
-  ipcMain.handle('safety:apply', (_e, dir) => moveSafetyCopies(dir));
-  ipcMain.handle('safety:reset', () => moveSafetyCopies(null, true));
-  ipcMain.handle('safety:setOff', (_e, off) => setSafetyOff(off));
-  ipcMain.handle('safety:backfill', () => { backfillSafetyCopies().catch(() => {}); return { started: true }; });
-  ipcMain.handle('safety:busy', () => safetyBackfilling);
-  ipcMain.handle('safety:open', async () => { const d = safetyDir(); await fsp.mkdir(d, { recursive: true }).catch(() => {}); return shell.openPath(d); });
-  ipcMain.handle('storage:apply', async (_e, opts = {}) =>
+  answer('safety:apply', (_e, dir) => moveSafetyCopies(dir));
+  answer('safety:reset', () => moveSafetyCopies(null, true));
+  answer('safety:setOff', (_e, off) => setSafetyOff(off));
+  answer('safety:backfill', () => { backfillSafetyCopies().catch(() => {}); return { started: true }; });
+  answer('safety:busy', () => safetyBackfilling);
+  answer('safety:open', async () => { const d = safetyDir(); await fsp.mkdir(d, { recursive: true }).catch(() => {}); return shell.openPath(d); });
+  answer('storage:apply', async (_e, opts = {}) =>
     applyStorageLocation(opts.path, opts.mode));
-  ipcMain.handle('storage:reset', async (_e, opts = {}) =>
+  answer('storage:reset', async (_e, opts = {}) =>
     applyStorageLocation(defaultDataDir(), opts.mode, true));
-  ipcMain.handle('storage:delete-old', async (_e, token) => trashOldStorageCopies(token));
+  answer('storage:delete-old', async (_e, token) => trashOldStorageCopies(token));
   /*
    * The My boards folders, kept beside the boards in a chosen folder so they
    * travel with them (see catalogueOf in src/js/core/folders.js). Only ever
@@ -1670,7 +1720,7 @@ function ipc() {
    * settings exactly as before - and only when it reads as a catalogue.
    */
   const catalogueFile = () => (activeDataDir ? path.join(dataDir(), 'folders.json') : null);
-  ipcMain.handle('storage:catalogue:read', async () => {
+  answer('storage:catalogue:read', async () => {
     const file = catalogueFile();
     if (!file) return null;
     try {
@@ -1678,7 +1728,7 @@ function ipc() {
       return raw && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray(raw.folders) ? raw : null;
     } catch { return null; }
   });
-  ipcMain.handle('storage:catalogue:write', async (_e, json) => {
+  answer('storage:catalogue:write', async (_e, json) => {
     const file = catalogueFile();
     if (!file || typeof json !== 'string' || json.length > 4 * 1024 * 1024) return false;
     try {
@@ -1688,7 +1738,7 @@ function ipc() {
       return true;
     } catch { return false; }
   });
-  ipcMain.handle('storage:flush-ack', (_e, ticket, ok = true) => {
+  answer('storage:flush-ack', (_e, ticket, ok = true) => {
     const finish = storageFlushes.get(ticket);
     if (!finish) return false;
     storageFlushes.delete(ticket);
@@ -1696,14 +1746,14 @@ function ipc() {
     return true;
   });
 
-  ipcMain.handle('fs:readFile', async (_e, p) => { const b = await fsp.readFile(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); });
+  answer('fs:readFile', async (_e, p) => { const b = await fsp.readFile(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); });
 
-  ipcMain.handle('dialog:open', async (_e, opts) => {
+  answer('dialog:open', async (_e, opts) => {
     const r = await dialog.showOpenDialog(mainWindow, opts || {});
     return r.canceled ? [] : r.filePaths;
   });
 
-  ipcMain.handle('dialog:save', async (_e, opts) => {
+  answer('dialog:save', async (_e, opts) => {
     const o = { ...(opts || {}) };
     /*
      * startIn 'videos': a lesson video. The box opens in the folder the last one was saved to (the page
@@ -1726,12 +1776,12 @@ function ipc() {
     return r.canceled ? null : r.filePath;
   });
 
-  ipcMain.handle('fs:writeFile', async (_e, { filePath, data }) => {
+  answer('fs:writeFile', async (_e, { filePath, data }) => {
     await fsp.writeFile(filePath, Buffer.from(data));
     return true;
   });
 
-  ipcMain.handle('shell:showItem', (_e, p) => { shell.showItemInFolder(p); });
+  answer('shell:showItem', (_e, p) => { shell.showItemInFolder(p); });
 
   /*
    * Open the boards folder itself, with the boards in it.
@@ -1747,7 +1797,7 @@ function ipc() {
    * joins paths - a renderer gluing on '/boards' was near enough on Windows
    * and not something to keep relying on.
    */
-  ipcMain.handle('shell:openBoards', async () => {
+  answer('shell:openBoards', async () => {
     const dir = dataDir();
     try { await fsp.mkdir(dir, { recursive: true }); } catch { /* it is there, or it cannot be */ }
     const err = await shell.openPath(dir);
@@ -1755,7 +1805,7 @@ function ipc() {
     if (err) { shell.showItemInFolder(dir); return false; }
     return true;
   });
-  ipcMain.handle('shell:openExternal', async (_e, url) => {
+  answer('shell:openExternal', async (_e, url) => {
     // only ever our own releases page - never an arbitrary URL from the board
     if (typeof url !== 'string' || !url.startsWith(RELEASES_URL)) return false;
     await shell.openExternal(url);
@@ -1771,7 +1821,7 @@ function ipc() {
    * GitHub sees what any web request shows it. The answer is a version string
    * and a URL; deciding what to do with them belongs to the renderer.
    */
-  ipcMain.handle('updates:check', async () => {
+  answer('updates:check', async () => {
     if (process.windowsStore) return { ok: false, error: 'The Microsoft Store keeps this copy up to date' };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
@@ -1818,11 +1868,11 @@ function ipc() {
    * runs unless the person presses the button: download fetches the version
    * the check found, install puts it in place on a restart.
    */
-  ipcMain.handle('updates:mode', async () => {
+  answer('updates:mode', async () => {
     const u = updater();
     return u ? u.mode() : { mode: 'page', reason: 'unavailable' };
   });
-  ipcMain.handle('updates:download', async (e, version) => {
+  answer('updates:download', async (e, version) => {
     const u = updater();
     if (!u) return { ok: false, error: 'The updater is not part of this build' };
     let last = 0;
@@ -1833,11 +1883,11 @@ function ipc() {
       try { e.sender.send('updates:progress', { frac, got, total }); } catch { /* window gone */ }
     });
   });
-  ipcMain.handle('updates:install', async (_e, opts) => {
+  answer('updates:install', async (_e, opts) => {
     const u = updater();
     return u ? u.install({ now: !(opts && opts.now === false) }) : { ok: false, error: 'The updater is not part of this build' };
   });
-  ipcMain.handle('updates:note', async () => {
+  answer('updates:note', async () => {
     const u = updater();
     return u ? u.takeNote() : null;
   });
@@ -1852,7 +1902,7 @@ function ipc() {
    * a small index on this computer, and a file is read again only when its size or time has changed.
    * Looking at a file's size and time is quick even on a cloud drive; reading it is not.
    */
-  ipcMain.handle('boards:list', async () => {
+  answer('boards:list', async () => {
     await ensureDataDir();
     const dir = dataDir();
     const files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.json'));
@@ -1899,7 +1949,7 @@ function ipc() {
    * (an index from an older GazBoard) is looked through once, its raw bytes only, one at a time
    * with a breath in between.
    */
-  ipcMain.handle('boards:linkers', async () => {
+  answer('boards:linkers', async () => {
     await ensureDataDir();
     const dir = dataDir(), index = await boardIndex(dir), out = [];
     let looked = false;
@@ -1929,7 +1979,7 @@ function ipc() {
    * doing nothing: not there, not readable (a cloud drive that has not brought
    * it down), or there but damaged - and whether a safety copy can stand in.
    */
-  ipcMain.handle('boards:check', async (_e, id) => {
+  answer('boards:check', async (_e, id) => {
     if (!safeBoardId(id)) return { state: 'missing', safety: null };
     let state = 'ok';
     try {
@@ -1940,14 +1990,14 @@ function ipc() {
     try { safety = (await fsp.stat(path.join(safetyDir(), id + '.json'))).mtimeMs; } catch { /* none kept */ }
     return { state, safety };
   });
-  ipcMain.handle('boards:loadSafety', async (_e, id) => {
+  answer('boards:loadSafety', async (_e, id) => {
     if (!safeBoardId(id)) return null;
     try {
       const raw = JSON.parse(await fsp.readFile(path.join(safetyDir(), id + '.json'), 'utf8'));
       return StorageLocation.isBoardFile(raw) ? raw : null;
     } catch { return null; }
   });
-  ipcMain.handle('boards:load', async (_e, id) => {
+  answer('boards:load', async (_e, id) => {
     await ensureDataDir();
     if (!safeBoardId(id)) return null;
     try {
@@ -1979,7 +2029,7 @@ function ipc() {
     ]);
     return true;
   }
-  ipcMain.handle('boards:save', async (_e, payload) => withStorageWrite(async () => {
+  answer('boards:save', async (_e, payload) => withStorageWrite(async () => {
     // The renderer sends { id, json }. An older shape - the board object itself -
     // is still accepted so nothing breaks if the two sides are ever out of step.
     const board = (payload && typeof payload.json === 'string')
@@ -2006,7 +2056,7 @@ function ipc() {
   const partSaves = new Map();   // token -> { parts, chars, at }
   const PART_LIMIT = 1 << 29;    // characters; a board bigger than this goes the ordinary way
   const dropStaleParts = () => { const now = Date.now(); for (const [k, v] of partSaves) if (now - v.at > 120000) partSaves.delete(k); };
-  ipcMain.handle('boards:savePart', (_e, token, text) => {
+  answer('boards:savePart', (_e, token, text) => {
     if (typeof token !== 'string' || !token || token.length > 80 || typeof text !== 'string') return false;
     dropStaleParts();
     let job = partSaves.get(token);
@@ -2019,7 +2069,7 @@ function ipc() {
     job.parts.push(text); job.chars += text.length; job.at = Date.now();
     return true;
   });
-  ipcMain.handle('boards:saveParts', async (_e, payload) => {
+  answer('boards:saveParts', async (_e, payload) => {
     const token = payload && payload.token;
     const job = typeof token === 'string' ? partSaves.get(token) : null;
     partSaves.delete(token);
@@ -2033,7 +2083,7 @@ function ipc() {
    * null if it cannot - the caller then keeps the picture inline, exactly as
    * before, so a failure here can never lose an image.
    */
-  ipcMain.handle('assets:put', async (_e, dataUrl) => withStorageWrite(async () => {
+  answer('assets:put', async (_e, dataUrl) => withStorageWrite(async () => {
     try {
       const d = decodeDataUrl(dataUrl);
       if (!d || !d.buf.length) return null;
@@ -2051,7 +2101,7 @@ function ipc() {
   }));
 
   /** Read one picture back as a data: URL. Null when it is not there. */
-  ipcMain.handle('assets:get', async (_e, id) => {
+  answer('assets:get', async (_e, id) => {
     if (!ASSET_NAME.test(String(id || ''))) return null;
     const mime = ASSET_MIME[String(id).split('.').pop()] || 'application/octet-stream';
     const file = path.join(assetsDir(), id);
@@ -2065,7 +2115,7 @@ function ipc() {
   });
 
   /** Which of these are already stored. Used to avoid sending bytes needlessly. */
-  ipcMain.handle('assets:have', async (_e, ids) => {
+  answer('assets:have', async (_e, ids) => {
     const out = {};
     for (const id of Array.isArray(ids) ? ids : []) {
       if (!ASSET_NAME.test(String(id || ''))) { out[id] = false; continue; }
@@ -2075,12 +2125,12 @@ function ipc() {
   });
 
   /* --- LAN sync. Every one of these is inert until sync:start is called. --- */
-  ipcMain.handle('sync:state', () => (syncService ? syncService.state() : {
+  answer('sync:state', () => (syncService ? syncService.state() : {
     running: false, deviceName: '', deviceId: '', port: 0, unusualPort: false,
     expectedPort: 0, error: null, peers: [], paired: []
   }));
-  ipcMain.handle('sync:start', () => sync().start());
-  ipcMain.handle('sync:stop', async () => {
+  answer('sync:start', () => sync().start());
+  answer('sync:stop', async () => {
     // Switching sharing off with a question still on screen would leave the
     // sender holding a socket open on an answer that can no longer come.
     declineAllPending();
@@ -2093,18 +2143,18 @@ function ipc() {
    * note on `asking`. Returns false when nothing was waiting, which is a
    * normal outcome rather than a fault, so it is reported rather than thrown.
    */
-  ipcMain.handle('sync:answer', (_e, msg) => {
+  answer('sync:answer', (_e, msg) => {
     const { ticket, outcome } = msg || {};
     return settleAsk(ticket, outcome || null);
   });
-  ipcMain.handle('sync:setName', (_e, name) => sync().setDeviceName(name));
-  ipcMain.handle('sync:beginPairing', (_e, opts) => sync().beginPairing(opts || {}));
-  ipcMain.handle('sync:cancelPairing', () => { sync().cancelPairing(); return true; });
-  ipcMain.handle('sync:pairWith', async (_e, { peer, code }) => {
+  answer('sync:setName', (_e, name) => sync().setDeviceName(name));
+  answer('sync:beginPairing', (_e, opts) => sync().beginPairing(opts || {}));
+  answer('sync:cancelPairing', () => { sync().cancelPairing(); return true; });
+  answer('sync:pairWith', async (_e, { peer, code }) => {
     try { return { ok: true, device: await sync().pairWith(peer, code) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.handle('sync:send', async (_e, { peer, board }) => {
+  answer('sync:send', async (_e, { peer, board }) => {
     /*
      * A board of imported pages is tens of megabytes on the wire, and on
      * classroom wifi that is a real wait. Reporting bytes as they go is the
@@ -2123,25 +2173,25 @@ function ipc() {
     try { return { ok: true, result: await sync().send(peer, board, onProgress) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.handle('sync:live', async (_e, { peer, message, timeoutMs }) => {
+  answer('sync:live', async (_e, { peer, message, timeoutMs }) => {
     try { return { ok: true, reply: await sync().live(peer, message, timeoutMs) }; }
     catch (e) { return { ok: false, error: e.message, final: e.final || null }; }
   });
-  ipcMain.handle('sync:liveAnswer', (_e, msg) => settleLive((msg || {}).ticket, (msg || {}).reply || null));
-  ipcMain.handle('sync:addByAddress', async (_e, address) => {
+  answer('sync:liveAnswer', (_e, msg) => settleLive((msg || {}).ticket, (msg || {}).reply || null));
+  answer('sync:addByAddress', async (_e, address) => {
     try { return { ok: true, peer: await sync().addByAddress(address) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
   // Resolves to whether the other machine was actually told. Forgetting here
   // has happened either way by the time this returns.
-  ipcMain.handle('sync:stillPaired', async (_e, peer) => {
+  answer('sync:stillPaired', async (_e, peer) => {
     try { return await sync().stillPaired(peer); } catch { return null; }
   });
-  ipcMain.handle('sync:unpair', async (_e, deviceId) => {
+  answer('sync:unpair', async (_e, deviceId) => {
     try { return { ok: true, told: await sync().unpair(deviceId) }; }
     catch (e) { return { ok: true, told: false, error: e.message }; }
   });
-  ipcMain.handle('sync:endSession', () => sync().endSession());
+  answer('sync:endSession', () => sync().endSession());
 
   /*
    * The firewall. Reading is free and quiet; the other two raise a UAC prompt
@@ -2149,15 +2199,15 @@ function ipc() {
    * demand so a machine that never shares a board never loads it at all.
    */
   const firewall = () => require('./sync/firewall.js');
-  ipcMain.handle('sync:firewall:check', async () => {
+  answer('sync:firewall:check', async () => {
     try { return await firewall().inspect(); }
     catch (e) { return { supported: false, state: 'unknown', detail: e.message }; }
   });
-  ipcMain.handle('sync:firewall:repair', async () => {
+  answer('sync:firewall:repair', async () => {
     try { return await firewall().repair(); }
     catch (e) { return { ok: false, reason: 'failed', detail: e.message }; }
   });
-  ipcMain.handle('sync:firewall:remove', async () => {
+  answer('sync:firewall:remove', async () => {
     try { return await firewall().remove(); }
     catch (e) { return { ok: false, reason: 'failed', detail: e.message }; }
   });
@@ -2168,7 +2218,7 @@ function ipc() {
    * worse than handing them none, so which firewall is running is looked up
    * first rather than assumed.
    */
-  ipcMain.handle('sync:firewall:commands', async () => {
+  answer('sync:firewall:commands', async () => {
     try {
       const fw = firewall();
       if (!fw.supported()) return [];
@@ -2182,11 +2232,11 @@ function ipc() {
    * while its card is open on the board: the card's ✕ stops it, and so does
    * quitting. Loaded on demand, so a machine that never uses it never binds.
    */
-  ipcMain.handle('phone:start', async (_e, opts) => {
+  answer('phone:start', async (_e, opts) => {
     try { return { ok: true, ...(await phoneReceiver().start(opts || {})) }; }
     catch (e) { return { ok: false, error: e.message || String(e) }; }
   });
-  ipcMain.handle('phone:stop', async () => { if (phoneService) await phoneService.stop(); return true; });
+  answer('phone:stop', async () => { if (phoneService) await phoneService.stop(); return true; });
 
   /*
    * Record a lesson: the microphone. macOS asks the person once and remembers -
@@ -2196,7 +2246,7 @@ function ipc() {
    * checks first and says no rather than let that happen. Windows and Linux
    * ask in their own settings; the window finds out when it tries.
    */
-  ipcMain.handle('lesson:mic', async () => {
+  answer('lesson:mic', async () => {
     if (process.platform !== 'darwin') return true;
     try {
       if (app.isPackaged) {
@@ -2211,10 +2261,10 @@ function ipc() {
     } catch { return false; }
   });
 
-  ipcMain.handle('boards:last', () => getLastBoard());
+  answer('boards:last', () => getLastBoard());
   // idempotent, and safe to call any time: it only ever copies files that are missing
-  ipcMain.handle('boards:migrate', () => migrateLegacyData());
-  ipcMain.handle('boards:setLast', (_e, id) => setLastBoard(id));
+  answer('boards:migrate', () => migrateLegacyData());
+  answer('boards:setLast', (_e, id) => setLastBoard(id));
 
   /**
    * The board to open on launch: the one that was last open, or failing that
@@ -2227,7 +2277,7 @@ function ipc() {
    * halves of the app - most of a second on a slower laptop for a board full of handwriting; the same
    * board as text is copied in one go and read on the page side. The board is still checked here first.
    */
-  ipcMain.handle('boards:resume', async (_e, opts) => {
+  answer('boards:resume', async (_e, opts) => {
     const asText = !!(opts && opts.asText);
     await ensureDataDir();
     const read = async (id) => {
@@ -2269,7 +2319,7 @@ function ipc() {
     }
     return { board: null, reason: 'none' };
   });
-  ipcMain.handle('boards:delete', (_e, id) => withStorageWrite(async () => {
+  answer('boards:delete', (_e, id) => withStorageWrite(async () => {
     let ok = false;
     const file = path.join(dataDir(), String(id) + '.json');
     /*
@@ -2290,7 +2340,7 @@ function ipc() {
   }));
 
   /* --- document import: anything -> PDF bytes --- */
-  ipcMain.handle('export:pdf', async (_e, { html, widthIn, heightIn }) => {
+  answer('export:pdf', async (_e, { html, widthIn, heightIn }) => {
     try {
       const pdf = await printHtmlToPdf(html, { widthIn, heightIn });
       return { ok: true, data: pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) };
@@ -2301,12 +2351,12 @@ function ipc() {
   });
 
   // "Convert to text": the ink is read by Windows' own handwriting recognizer (see readHandwriting)
-  ipcMain.handle('ink:recognize', async (_e, request) => {
+  answer('ink:recognize', async (_e, request) => {
     try { return await readHandwriting(request || {}); }
     catch (e) { return { ok: false, code: 'failed', error: e.message }; }
   });
 
-  ipcMain.handle('import:toPdf', async (_e, filePath, opts = {}) => {
+  answer('import:toPdf', async (_e, filePath, opts = {}) => {
     const ext = path.extname(filePath).toLowerCase();
     if (ext === '.pdf') {
       const b = await fsp.readFile(filePath);
@@ -2371,7 +2421,7 @@ const singleInstance = process.argv.includes('--smoke') ? true : app.requestSing
 async function prepareConfiguredStorage() {
   if (!storedStorageLocation) return;
   for (;;) {
-    const check = StorageLocation.validateBoardsDir(activeDataDir, {
+    const check = await StorageLocation.validateBoardsDirAsync(activeDataDir, {
       currentDir: null, protectedDir: defaultDataDir(), appPath: app.getAppPath(), create: false, count: false
     });
     if (check.ok) return;
@@ -2414,11 +2464,24 @@ async function prepareConfiguredStorage() {
  *
  * Every launch also writes how long each step took to startup-time.txt in the app's own folder
  * (%APPDATA%\GazBoard on Windows), so "it starts slowly" can be answered with numbers, not guesses.
+ * It counts from the moment the system made the program, so the time it took to load it (a cold disk,
+ * antivirus reading it) shows too; and it keeps the last few launches, as the first one after turning
+ * the computer on is the slow one.
  */
-const bootAt = Date.now() - Math.round(process.uptime() * 1000);
-const startupSteps = [];
+const bootAt = (() => {
+  const own = codeAt - Math.round(process.uptime() * 1000);
+  try { const made = process.getCreationTime(); if (made > 0 && made <= codeAt && codeAt - made < 600000) return Math.round(made); } catch { /* not on this system */ }
+  return own;
+})();
+const STARTUPS_KEPT = 6;
+const startupSteps = [["GazBoard's own code begins", codeAt - bootAt]];
 const startupMark = (what) => { startupSteps.push([what, Date.now() - bootAt]); };
 let splash = null;
+/*
+ * Resolves once the starting-up window can be seen (or cannot be, or is taking too long). The board's
+ * own window waits for it: loading both at once on a slow disk made the small one as late as the big one.
+ */
+let splashSeen = Promise.resolve();
 function showSplash() {
   if (process.argv.includes('--smoke') || process.env.GAZBOARD_TEST || process.env.GAZBOARD_NO_SPLASH) return;
   try {
@@ -2430,8 +2493,34 @@ function showSplash() {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
     });
     splash.loadURL('app://board/splash.html?v=' + encodeURIComponent(app.getVersion()));
-    // only if starting takes a moment: on a quick machine the board is up first and nothing flashes
-    splash.once('ready-to-show', () => setTimeout(() => { if (splash && !splash.isDestroyed()) splash.show(); }, 250));
+    let splashDrawn = () => {};
+    splashSeen = new Promise((resolve) => {
+      splashDrawn = resolve;
+      splash.once('closed', resolve);
+      splash.webContents.once('did-fail-load', resolve);
+      setTimeout(resolve, 12000);
+    });
+    /*
+     * Seen the moment its picture is really there. A window opened by a busy computer is a blank card
+     * until its first picture reaches it, so it is opened see-through and turned solid once the page has
+     * drawn into it. (Linux has no see-through windows to count on: there the page is waited for first.)
+     * Never longer than a second and a half - a blank card beats none at all.
+     */
+    const w = splash, clear = process.platform !== 'linux';
+    const drawn = () => Promise.race([
+      (clear ? w.webContents.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))') : Promise.resolve())
+        .then(() => w.webContents.capturePage()).catch(() => {}),
+      new Promise((r) => setTimeout(r, 1500))
+    ]);
+    w.once('ready-to-show', async () => {
+      if (clear) { w.setOpacity(0); w.showInactive(); }
+      await drawn();
+      if (w.isDestroyed() || splash !== w) return;
+      if (clear) w.setOpacity(1);
+      w.show();
+      splashDrawn();
+      startupMark('starting-up window shown');
+    });
     splash.on('closed', () => { splash = null; });
   } catch { splash = null; }
 }
@@ -2448,7 +2537,11 @@ function writeStartupTimes(extra = {}) {
     `boards folder: ${activeDataDir || 'the usual place'}`];
   for (const [what, ms] of startupSteps) lines.push(`${String(ms).padStart(6)} ms  ${what}`);
   for (const [k, v] of Object.entries(extra)) lines.push(`${k}: ${v}`);
-  fsp.writeFile(path.join(app.getPath('userData'), 'startup-time.txt'), lines.join('\n') + '\n').catch(() => {});
+  const file = path.join(app.getPath('userData'), 'startup-time.txt');
+  fsp.readFile(file, 'utf8').catch(() => '').then((before) => {
+    const kept = before.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).slice(0, STARTUPS_KEPT - 1);
+    return fsp.writeFile(file, [lines.join('\n'), ...kept].join('\n\n') + '\n');
+  }).catch(() => {});
 }
 
 /*
@@ -2479,10 +2572,13 @@ async function whenAnotherIsRunning() {
 }
 
 let quitting = false, relaunchAsked = false;
+let starting = false;          // between Electron being ready and the main window being made
 /** A second start was handed to this copy: answer it, then show a window - or a fresh GazBoard if this one is closing. */
 function onSecondInstance(argv, additionalData) {
   Instance.acknowledge(app.getPath('userData'), additionalData && additionalData.token);
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (splash && !splash.isDestroyed()) {
+    splash.focus();                            // still starting: the board's window comes by itself
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -2490,7 +2586,7 @@ function onSecondInstance(argv, additionalData) {
     // closing already: start again once this copy has gone, rather than leave the double-click unanswered
     if (!relaunchAsked) { relaunchAsked = true; app.relaunch(); }
     return;
-  } else if (app.isReady()) {
+  } else if (app.isReady() && !starting) {     // still starting: its window is on the way already
     createWindow();
   }
   openBoardPath(boardFileFromArgv(argv));
@@ -2504,6 +2600,7 @@ if (!singleInstance) {
   app.on('open-file', (e, filePath) => { e.preventDefault(); openBoardPath(filePath); });   // macOS
 
   app.whenReady().then(async () => {
+    starting = true;
     Instance.writeIdentity(app.getPath('userData'));
     scheduleSafetyCatchUp();
     startupMark('Electron ready');
@@ -2511,13 +2608,18 @@ if (!singleInstance) {
     showSplash();
     ipc();
     if (storedStorageLocation && activeDataDir) splashStatus(activeDataDir);
-    await prepareConfiguredStorage();
-    startupMark('boards folder checked');
-    if (!storedStorageLocation) await migrateLegacyData();
     await openBoardPath(boardFileFromArgv(process.argv));
-    if (!pendingOpen) readLastBoardEarly();     // a double-clicked file opens instead: nothing to read ahead
+    const checked = prepareConfiguredStorage();
+    await splashSeen;
     createWindow();
+    starting = false;
+    readPageEarly();                            // the window has only just been made: it has asked for nothing yet
     startupMark('window created');
+    await checked;
+    if (!storedStorageLocation) await migrateLegacyData();
+    startupMark('boards folder checked');
+    if (!openedFromFile) readLastBoardEarly();  // a double-clicked file opens instead: nothing to read ahead
+    storageNowReady();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
 }

@@ -62,6 +62,8 @@ import {
   insertImagesFromPaths, insertImageFiles, clipboardFileName, dropOrigin, isImagePath, isDocPath
 } from './insert.js';
 
+const codeReadAt = performance.now();     // every file of the page has been read by now (for startup-time.txt)
+
 export const DEFAULT_SETTINGS = {
   penColor: '#201f1e', penWidth: 4, penEffect: 'none', activePen: 'black',
   // Whether the look of the canvas - paper size, colour, pattern - is carried
@@ -354,7 +356,7 @@ class App {
       const next = (fn) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; requestAnimationFrame(go); setTimeout(go, 40); };
       next(() => next(() => {
         try {
-          window.board?.startupDone?.({ page: { settled: Math.round(performance.now()) } });
+          window.board?.startupDone?.({ page: { firstByte: Math.round(performance.getEntriesByType('navigation')[0]?.responseStart || 0), codeRead: Math.round(codeReadAt), settled: Math.round(performance.now()) } });
         } catch { /* nothing to tell */ }
       }));
     });

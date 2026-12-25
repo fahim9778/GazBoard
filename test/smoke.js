@@ -14128,19 +14128,31 @@ module.exports.run = async (win, app) => {
   /* ---- sync is off until somebody switches it on ---- */
   {
     const net = require('node:net');
-    const listening = (port) => new Promise((resolve) => {
-      const sock = net.connect({ host: '127.0.0.1', port, timeout: 1200 });
+    /*
+     * Only this copy's own open ports count. Asking the computer whether anything answers on 53318
+     * also finds the GazBoard somebody is really using, with sharing on, while the tests run.
+     */
+    const ownPorts = () => process._getActiveHandles()
+      .filter((h) => h instanceof net.Server && h.listening).map((h) => (h.address() || {}).port);
+    const elsewhere = await new Promise((resolve) => {
+      const sock = net.connect({ host: '127.0.0.1', port: 53318, timeout: 1200 });
       sock.on('connect', () => { sock.destroy(); resolve(true); });
       sock.on('timeout', () => { sock.destroy(); resolve(false); });
       sock.on('error', () => resolve(false));
     });
+    const probe = net.createServer();
+    await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const probePort = probe.address().port, seen = ownPorts();
+    await new Promise((resolve) => probe.close(resolve));
+    check('the port check can see a port this copy opens',
+      seen.includes(probePort), `opened ${probePort}, saw ${JSON.stringify(seen)}`);
 
     // The app has been running for the whole suite by now. If turning sync on
     // were needed for anything else to work, or if it started itself, this is
     // where it would show.
-    const before = await listening(53318);
+    const before = ownPorts();
     check('nothing is listening on the sync port until sync is turned on',
-      before === false, before ? 'something answered on 53318' : 'port closed');
+      !before.includes(53318), `this copy's open ports: ${JSON.stringify(before)}; 53318 answers: ${elsewhere}`);
 
     const state = await js(`return await window.board.sync.state();`);
     check('and the app agrees it is not running',

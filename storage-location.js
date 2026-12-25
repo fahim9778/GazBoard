@@ -1,7 +1,13 @@
 'use strict';
 
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { promisify } = require('node:util');
+
+// fsp.realpath asks Windows in another way, which some virtual drives (Google Drive is one kind) cannot
+// answer; this is the same way as realpathSync
+const realpathLater = promisify(fs.realpath);
 
 const CONFIG_NAME = 'storage-location.json';
 
@@ -72,7 +78,7 @@ function within(parent, child) {
 
 // count: false skips reading every board to count them. Launch only needs to know the folder is
 // there and writable; reading a whole Google Drive or OneDrive folder to count it made every start wait.
-function validateBoardsDir(dir, { currentDir, protectedDir, appPath, create = true, count = true } = {}) {
+function* boardsDirCheck(dir, { currentDir, protectedDir, appPath, create = true, count = true } = {}) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return { ok: false, reason: 'Choose an absolute folder path.' };
   const resolved = path.resolve(dir);
   try {
@@ -84,33 +90,33 @@ function validateBoardsDir(dir, { currentDir, protectedDir, appPath, create = tr
     if (protectedDir && resolved !== path.resolve(protectedDir)
         && (within(path.resolve(protectedDir), resolved) || within(resolved, path.resolve(protectedDir))))
       return { ok: false, reason: 'Choose a folder outside the default boards folder.' };
-    if (create) fs.mkdirSync(resolved, { recursive: true });
-    const real = fs.realpathSync(resolved);
-    if (!fs.statSync(real).isDirectory()) return { ok: false, reason: 'The chosen path is not a folder.' };
+    if (create) (yield ['mkdir', resolved, { recursive: true }]);
+    const real = (yield ['realpath', resolved]);
+    if (!(yield ['stat', real]).isDirectory()) return { ok: false, reason: 'The chosen path is not a folder.' };
     if (appPath) {
       let appReal = appPath;
-      try { appReal = fs.realpathSync(appPath); } catch {}
+      try { appReal = (yield ['realpath', appPath]); } catch {}
       if (within(appReal, real)) return { ok: false, reason: 'Choose a folder outside the GazBoard application.' };
     }
     if (currentDir) {
       let currentReal = currentDir;
-      try { currentReal = fs.realpathSync(currentDir); } catch {}
+      try { currentReal = (yield ['realpath', currentDir]); } catch {}
       if (currentReal !== real && (within(currentReal, real) || within(real, currentReal)))
         return { ok: false, reason: 'Choose a folder that does not contain or sit inside the current boards folder.' };
     }
     if (protectedDir) {
       let protectedReal = protectedDir;
-      try { protectedReal = fs.realpathSync(protectedDir); } catch {}
+      try { protectedReal = (yield ['realpath', protectedDir]); } catch {}
       if (protectedReal !== real && (within(protectedReal, real) || within(real, protectedReal)))
         return { ok: false, reason: 'Choose a folder outside the default boards folder.' };
     }
-    if (create || fs.existsSync(real)) {
+    if (create || (yield ['exists', real])) {
       const probe = path.join(real, `.gazboard-write-${process.pid}-${Date.now()}`);
       const bytes = Buffer.from('GazBoard storage check');
       try {
-        fs.writeFileSync(probe, bytes, { flag: 'wx' });
-        if (!fs.readFileSync(probe).equals(bytes)) return { ok: false, reason: 'GazBoard could not verify writes to this folder.' };
-      } finally { try { fs.unlinkSync(probe); } catch {} }
+        (yield ['writeFile', probe, bytes, { flag: 'wx' }]);
+        if (!(yield ['readFile', probe]).equals(bytes)) return { ok: false, reason: 'GazBoard could not verify writes to this folder.' };
+      } finally { try { (yield ['unlink', probe]); } catch {} }
     }
     const existingBoards = count ? countBoards(real) : null;
     return { ok: true, path: real, isEmpty: existingBoards === 0, existingBoards };
@@ -119,4 +125,37 @@ function validateBoardsDir(dir, { currentDir, protectedDir, appPath, create = tr
   }
 }
 
-module.exports = { configFile, defaultBoardsDir, readConfig, writeConfig, validateBoardsDir, within, boardsFolderFor, isBoardFile, countBoards, FOLDER_NAME };
+/*
+ * The rules are written once and run in two ways. Settings runs them straight through. Starting up
+ * runs them without holding anything else back: a boards folder in Google Drive or OneDrive, or on a
+ * disk that has gone to sleep, can take seconds to answer, and until then nothing else - not even the
+ * starting-up window - could be drawn.
+ */
+function validateBoardsDir(dir, opts) {
+  const steps = boardsDirCheck(dir, opts);
+  let at = steps.next();
+  while (!at.done) {
+    const [what, ...args] = at.value;
+    let got, failed = null;
+    try { got = fs[what + 'Sync'](...args); } catch (e) { failed = e; }
+    at = failed ? steps.throw(failed) : steps.next(got);
+  }
+  return at.value;
+}
+
+async function validateBoardsDirAsync(dir, opts) {
+  const steps = boardsDirCheck(dir, opts);
+  let at = steps.next();
+  while (!at.done) {
+    const [what, ...args] = at.value;
+    let got, failed = null;
+    try {
+      got = what === 'exists' ? await fsp.access(args[0]).then(() => true, () => false)
+        : what === 'realpath' ? await realpathLater(...args) : await fsp[what](...args);
+    } catch (e) { failed = e; }
+    at = failed ? steps.throw(failed) : steps.next(got);
+  }
+  return at.value;
+}
+
+module.exports = { configFile, defaultBoardsDir, readConfig, writeConfig, validateBoardsDir, validateBoardsDirAsync, within, boardsFolderFor, isBoardFile, countBoards, FOLDER_NAME };

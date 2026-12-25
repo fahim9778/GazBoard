@@ -43,5 +43,5 @@ test('Windows: the recognizer script is well formed and asks for the right recog
     JSON.stringify(got) + '\n--- script ---\n' + script.slice(0, 600));
   const preload = read('preload.js');
   assert.match(preload, /recognizeInk: \(request\) => ipcRenderer\.invoke\('ink:recognize', request\)/, 'preload does not expose recognizeInk');
-  assert.match(main, /ipcMain\.handle\('ink:recognize'/, 'main.js has no ink:recognize handler');
+  assert.match(main, /answer\('ink:recognize'/, 'main.js has no ink:recognize handler');
 });
