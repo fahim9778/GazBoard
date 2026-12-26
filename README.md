@@ -32,6 +32,8 @@ Everything runs locally. On top of the original feature set, it can **import Wor
 
 ## Get it
 
+[Code signing policy](#code-signing-policy) for Windows downloads
+
 | Platform | File | How |
 |---|---|---|
 | **Windows 10 / 11** | `GazBoard-Setup-*.exe` | Run it. No admin rights needed. |
@@ -82,6 +84,17 @@ xattr -dr com.apple.quarantine /Applications/GazBoard.app
 `squashfs-root/gazboard`.
 
 ---
+
+### Code signing policy
+
+GazBoard is applying for free Windows code signing. Approval is pending. Existing downloads remain unchanged. For a signed release, check **Properties → Digital Signatures** on the downloaded installer or portable executable.
+
+If approved, the following attribution will apply to signed Windows downloads under this program:
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+* **Author, reviewer and signing approver** — [@fahim9778](https://github.com/fahim9778). The maintainer reviews external contributions, including build changes, and manually approves each signing request for a release built from this repository by GitHub Actions.
+* **Privacy policy for Windows downloads** — Boards are stored locally. Network sharing sends board content to the peer you choose. With duoWrite, both participants keep a copy. Update checks and downloads contact GitHub, which receives request details such as your IP address under [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Signing the Windows download does not send your boards to SignPath.
 
 ## Running it
 
