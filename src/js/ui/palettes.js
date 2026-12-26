@@ -189,7 +189,7 @@ export function penIcon(color, effect, kind = 'pen') {
 }
 
 /**
- * Named text faces, in the order the picker shows them.
+ * Bundled text faces, in the order the picker shows them.
  *
  * Each leads with a face the app ships (see the @font-face rules at the top
  * of app.css), so a board measures the same on every device that opens it.
@@ -211,8 +211,21 @@ export const FONTS = [
   { id: 'mono',   label: t('Mono'),        family: 'GazBoard Cascadia Mono', stack: `'GazBoard Cascadia Mono','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC','Cascadia Mono',Consolas,'Courier New',monospace` }
 ];
 
+// Only the bundled FONTS need preloading. Keep the saved choice even when
+// another device has to use its bundled fallback to display the board.
+function deviceFont(id, label, fallbackId) {
+  const fallback = FONTS.find((f) => f.id === fallbackId);
+  return { id, label, stack: `'${label}',${fallback.stack}` };
+}
+
+export const FONT_CHOICES = [
+  ...FONTS,
+  deviceFont('times-new-roman', 'Times New Roman', 'serif'),
+  deviceFont('arial', 'Arial', 'ui')
+];
+
 export function fontStack(id) {
-  return (FONTS.find((f) => f.id === id) || FONTS[0]).stack;
+  return (FONT_CHOICES.find((f) => f.id === id) || FONTS[0]).stack;
 }
 
 /** Tiny preview SVG for a shape button. */
