@@ -146,6 +146,31 @@ export class MathEditor {
       h('div', { class: 'mx-head' }, h('b', {}, t('Maths')), h('small', {}, t('Enter to finish · Shift+Enter for a new line · Esc to cancel'))),
       area, preview, error, tabs, grid,
       h('div', { class: 'mx-actions' }, h('small', { class: 'mx-tip' }, t('Tip: in any text, $x^2$ puts maths in a sentence.')), cancel, done));
+    this.el.appendChild(h('span', { class: 'ct-resize', title: t('Drag to make it bigger or smaller') }));
+    // Move it by the header, size it by the corner: it is often over what is being copied.
+    this.el.addEventListener('pointerdown', (e) => {
+      const el = e.currentTarget, stage = el.parentNode, grip = e.target.closest('.ct-resize');
+      el.onpointermove = null;                  // a drag whose release got lost ends here
+      if (e.button !== 0 || el.classList.contains('docked') || !(grip || e.target.closest('.mx-head'))) return;
+      e.preventDefault();                       // the textarea keeps its focus and selection
+      try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      const { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: hh } = el;
+      // never under min, unless the stage itself has less room than that
+      const fit = (v, min, max, room) => Math.min(room, Math.max(min, Math.min(max, v))) + 'px';
+      el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; };
+      el.onpointermove = (m) => {
+        if (m.pointerId !== e.pointerId) return;
+        if (!(m.buttons & 1)) { el.onpointermove = null; return; }
+        const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY;
+        if (grip) {
+          el.style.width = fit(w + dx, 360, 760, stage.clientWidth - left - 8);
+          el.style.height = fit(hh + dy, Math.min(hh, 352), 600, stage.clientHeight - top - 8);
+        } else {
+          el.style.left = fit(left + dx, 8, stage.clientWidth - el.offsetWidth - 8, Infinity);
+          el.style.top = fit(top + dy, 8, stage.clientHeight - el.offsetHeight - 8, Infinity);
+        }
+      };
+    });
     this.area = area;
     document.getElementById('stage').appendChild(this.el);
     showGroup(MATH_PALETTE[0]);
