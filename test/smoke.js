@@ -21757,6 +21757,28 @@ module.exports.run = async (win, app) => {
       const g = c2.getContext('2d'); g.translate(-(view.x + 800), -(view.y + 40));
       R.setDarkBoard(true); R.drawObject(g, a.store.get('dn1'), () => {}); R.setDarkBoard(a.darkMode);
       out.noteDarkInk = dark(c2);
+      // moved by its header, sized by its corner
+      a.beginMathEdit(null); await wait(50);
+      const card = document.getElementById('mathEditor'), stage = card.parentNode;
+      a.mathEditor.value = 'kept';
+      const box2 = () => [card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight];
+      const pull = (sel, dx, dy) => {
+        const on = card.querySelector(sel);
+        for (const [type, x, y] of [['pointerdown', 0, 0], ['pointermove', dx, dy], ['pointerup', dx, dy]]) {
+          on.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, button: 0, buttons: 1, clientX: 100 + x, clientY: 100 + y }));
+        }
+        return box2();
+      };
+      out.stage = [stage.clientWidth, stage.clientHeight];
+      out.from = box2();
+      out.nudged = pull('.mx-head', -20, -10);
+      out.thrown = pull('.mx-head', 5000, 5000);
+      pull('.mx-head', -5000, -5000);
+      out.grown = pull('.ct-resize', 30, 30);
+      out.biggest = pull('.ct-resize', 5000, 5000);
+      out.smallest = pull('.ct-resize', -5000, -5000);
+      out.stillTyped = !!a.mathEditor.el && a.mathEditor.value === 'kept';
+      a.mathEditor.cancel();
       a.newBoard(true);
       return out;`);
     check('a maths box is made from the editor, typeset, selected, and saved as its LaTeX alone',
@@ -21777,6 +21799,13 @@ module.exports.run = async (win, app) => {
       JSON.stringify(r.mathSegs) === JSON.stringify(['O(n \\log n)']) && r.inlineSvg === 1 && r.savedText,
       `laid-out formulas ${JSON.stringify(r.mathSegs)}; pictures in the SVG ${r.inlineSvg} (wanted 1); stored text unchanged ${r.savedText}`);
     check('a sticky note keeps dark words on the dark theme', r.noteDarkInk > 150, `dark pixels in the note on a dark board: ${r.noteDarkInk} (light words on yellow were the bug)`);
+    const [SW, SH] = r.stage, [x0, y0] = r.from;
+    check('the maths editor can be dragged by its header and resized by its corner, within the stage and its limits',
+      r.nudged[0] === Math.max(8, x0 - 20) && r.nudged[1] === Math.max(8, y0 - 10)
+        && r.thrown[0] + r.thrown[2] === SW - 8 && r.thrown[1] + r.thrown[3] === Math.max(SH - 8, 8 + r.thrown[3])
+        && r.grown[2] === Math.min(r.from[2] + 30, SW - 16) && r.biggest[2] === Math.min(760, SW - 16) && r.biggest[3] === Math.min(600, SH - 16)
+        && r.smallest[2] === Math.min(360, SW - 16) && r.smallest[3] === Math.min(352, SH - 16) && r.stillTyped,
+      `stage ${r.stage}; left,top,width,height at first ${r.from}, nudged ${r.nudged}, thrown ${r.thrown}, grown ${r.grown}, biggest ${r.biggest}, smallest ${r.smallest}; text kept and still open ${r.stillTyped}`);
   }
 
   /* ---- the Windows Ink trail: a head start for the pen, never part of the board ---- */
