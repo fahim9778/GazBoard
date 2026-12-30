@@ -42,6 +42,7 @@ import { Calculator } from './ui/calculator.js';
 import { PageStrip } from './ui/pagestrip.js';
 import { createPanels } from './ui/panels.js';
 import { Finder, Tips } from './ui/finder.js';
+import { NewYear } from './ui/newyear.js';
 import { WriteTogether } from './ui/live.js';
 import { News } from './ui/news.js';
 import { withoutWriters } from './live/who.js';
@@ -297,6 +298,7 @@ class App {
     this.finder = new Finder(this);    // Ctrl+K: every tool, setting and board from one box
     this.tips = new Tips(this);        // the light bulb of tips in the top bar
     this.news = new News(this);        // the small "New in GazBoard" card after an update
+    this.newYear = new NewYear(this);  // a few seconds of ink fireworks, once a year
     this.voice = new VoiceNotes(this); // voice notes: a short recording pinned to the board
     this.interaction = new Interaction(this);
     // Links to other boards show those boards' names and pictures: when the list changes, so do they.
@@ -348,7 +350,12 @@ class App {
     this.restoreLastBoard().finally(() => {
       this.startupSettled = true;
       // not in a test run, where a card turning up by itself would be in somebody's way
-      this.appInfo().then((i) => { if (i && !i.smoke) this.news.start().catch(() => {}); }).catch(() => {});
+      // (the New Year first, on the few days it has anything to say; then what is new in this version)
+      this.appInfo().then(async (i) => {
+        if (!i || i.smoke || window.board?.smoke || navigator.webdriver) return;
+        await this.newYear.start().catch(() => {});
+        this.news.start().catch(() => {});
+      }).catch(() => {});
       // boards whose 30 days in the Bin are up go for good, a little after the board is on screen
       setTimeout(() => { this.purgeBin(); }, 8000);
       // the board is drawn on the next frame; then the window can come up on it. A window not shown yet
@@ -2072,6 +2079,7 @@ class App {
     // Keeping it on the sheet is the interaction layer's job, and it may not
     // exist yet when a board is being rebuilt, so ask rather than assume.
     this.interaction?.placeOnPaper?.(o);
+    o.attachedTo = this.interaction?.lockedHostFor?.(o) || undefined;      // on a locked page it goes where the page goes, as ink does
     this.store.add(o, 'emoji');
     this.rememberEmoji(ch);
     this.armToolRestore();
@@ -2882,7 +2890,7 @@ class App {
     this.store.addMany(objs, 'template: ' + tpl.name);
     this.setSelection([]);
     const b = this.store.contentBounds();
-    this.surface.cam.fit(b, this.surface.width, this.surface.height);
+    this.surface.cam.fit(b, this.surface.width, this.surface.height - (this.surface.height > 520 ? 76 : 0));     // clear of the toolbar
     this.syncZoom();
     this.surface.invalidate();
     this.toast(t('{name} added', { name: tpl.name }));

@@ -14,12 +14,15 @@ import { t } from '../i18n.js';
 import { h } from './popover.js';
 import { icon } from './icons.js';
 import { isNewer } from '../core/version.js';
+import { planningFor, yearText } from '../core/yearplan.js';
 
 const STAYS_MS = 25000;
 const MOST = 4;
 
 export function newsList(app) {
   return [
+    { v: '8.1.0', id: 'planner', icon: 'template', title: t('Planner {year}', { year: yearText(planningFor().year) }), text: t('Year, month and lesson plan'), run: () => app.panels.templates() },
+    { v: '8.1.0', id: 'finder', icon: 'search', title: t('Quicker search'), text: t('Remembers what you use most'), run: () => app.finder?.open() },
     { v: '8.0.0', id: 'duo', icon: 'duo', title: 'duoWrite', text: t('Two people, two devices, one board'), when: () => !!app.live?.available, run: () => app.panels.sharing() },
     { v: '8.0.0', id: 'calc', icon: 'calc', title: t('Calculator'), text: t('Tap the answer onto the board'), run: () => app.command('calc.open') },
     { v: '7.2.0', id: 'hold', icon: 'shapes', title: t('Hold to straighten'), text: t('Draw, pause, get a clean shape'), run: () => app.panels.settings() },

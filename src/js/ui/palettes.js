@@ -189,7 +189,7 @@ export function penIcon(color, effect, kind = 'pen') {
 }
 
 /**
- * Bundled text faces, in the order the picker shows them.
+ * Named text faces, in the order the picker shows them.
  *
  * Each leads with a face the app ships (see the @font-face rules at the top
  * of app.css), so a board measures the same on every device that opens it.
@@ -208,24 +208,16 @@ export const FONTS = [
   { id: 'marker', label: t('Handwriting'), family: 'GazBoard Kalam',         stack: `'GazBoard Kalam','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC','Ink Free','Segoe Marker','Comic Sans MS',cursive` },
   { id: 'hand',   label: t('Marker'),      family: 'GazBoard Comic Neue',    stack: `'GazBoard Comic Neue','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC','Comic Sans MS','Segoe Print','Ink Free','Segoe Script','Bradley Hand','Chalkboard SE','Comic Neue',cursive` },
   { id: 'serif',  label: t('Serif'),       family: 'GazBoard Gelasio',       stack: `'GazBoard Gelasio','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC',Georgia,'Times New Roman',serif` },
-  { id: 'mono',   label: t('Mono'),        family: 'GazBoard Cascadia Mono', stack: `'GazBoard Cascadia Mono','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC','Cascadia Mono',Consolas,'Courier New',monospace` }
-];
-
-// Only the bundled FONTS need preloading. Keep the saved choice even when
-// another device has to use its bundled fallback to display the board.
-function deviceFont(id, label, fallbackId) {
-  const fallback = FONTS.find((f) => f.id === fallbackId);
-  return { id, label, stack: `'${label}',${fallback.stack}` };
-}
-
-export const FONT_CHOICES = [
-  ...FONTS,
-  deviceFont('times-new-roman', 'Times New Roman', 'serif'),
-  deviceFont('arial', 'Arial', 'ui')
+  { id: 'mono',   label: t('Mono'),        family: 'GazBoard Cascadia Mono', stack: `'GazBoard Cascadia Mono','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC','Cascadia Mono',Consolas,'Courier New',monospace` },
+  // The computer's own Times New Roman and Arial where it has them, and otherwise (phones, most Linux) Tinos
+  // and Arimo, which were drawn to exactly the same widths: a line breaks in the same place either way.
+  // Which of the two it is gets settled in app.css.
+  { id: 'times-new-roman', label: 'Times New Roman', family: 'GazBoard Times', stack: `'GazBoard Times','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC','Times New Roman',Georgia,serif` },
+  { id: 'arial',  label: 'Arial',          family: 'GazBoard Arial',         stack: `'GazBoard Arial','GazBoard Noto Bengali','GazBoard Noto Arabic','GazBoard Noto Sans SC','GazBoard Noto Sans TC',Arial,Helvetica,sans-serif` }
 ];
 
 export function fontStack(id) {
-  return (FONT_CHOICES.find((f) => f.id === id) || FONTS[0]).stack;
+  return (FONTS.find((f) => f.id === id) || FONTS[0]).stack;
 }
 
 /** Tiny preview SVG for a shape button. */

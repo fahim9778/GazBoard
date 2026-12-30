@@ -1546,5 +1546,18 @@
  "That sum is not finished": "La operación no está terminada",
  "Tap the answer to put it on the board": "Toca el resultado para ponerlo en la pizarra",
  "Work a sum out on the card and tap the answer: it goes on the board as text.": "Haz la cuenta en la tarjeta y toca el resultado: pasa a la pizarra como texto.",
- "Tap the answer onto the board": "Toca el resultado y aparece en la pizarra"
+ "Tap the answer onto the board": "Toca el resultado y aparece en la pizarra",
+ "Happy New Year": "Feliz Año Nuevo",
+ "Planner {year}": "Planificador {year}",
+ "Calendar {year}": "Calendario {year}",
+ "Lesson plan": "Plan de clases",
+ "Week of:": "Semana del:",
+ "Day": "Día",
+ "Topic": "Tema",
+ "Activities": "Actividades",
+ "Materials": "Materiales",
+ "Homework": "Tarea",
+ "Year, month and lesson plan": "Año, mes y plan de clases",
+ "Quicker search": "Búsqueda más rápida",
+ "Remembers what you use most": "Recuerda lo que más usas"
 }

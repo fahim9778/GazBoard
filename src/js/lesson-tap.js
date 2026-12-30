@@ -26,7 +26,8 @@ class GazBoardLessonTap extends AudioWorkletProcessor {
   send() {
     if (!this.fill) return;
     const out = this.buf.slice(0, this.fill);
-    this.port.postMessage({ samples: out }, [out.buffer]);
+    // when it was made: the page may be busy and only read this a good while later
+    this.port.postMessage({ samples: out, at: Date.now() }, [out.buffer]);
     this.fill = 0;
   }
 

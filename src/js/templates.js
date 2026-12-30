@@ -3,6 +3,7 @@
 import { uid } from './core/util.js';
 import { drawObject } from './core/render.js';
 import { t } from './i18n.js';
+import { planningFor, yearText, monthName, yearBoard, monthBoard, lessonBoard } from './core/yearplan.js';
 
 const T = (text, x, y, w, size = 34, align = 'left') => ({
   id: uid('t'), type: 'text', x, y, w, h: size * 1.5, text, fontSize: size,
@@ -57,6 +58,9 @@ const PAGE = (id, paper, orientation, name) => ({
   id, name, group: 'Canvas size', page: { paper, orientation }, build: () => []
 });
 
+const PLAN = planningFor();
+const PLANNER = t('Planner {year}', { year: yearText(PLAN.year) });
+
 export const TEMPLATES = [
   PAGE('page-infinite', 'infinite', 'portrait', t('Infinite canvas')),
   PAGE('page-a4-l', 'a4', 'landscape', t('A4 landscape')),
@@ -64,6 +68,9 @@ export const TEMPLATES = [
   PAGE('page-letter-l', 'letter', 'landscape', t('Letter landscape')),
   PAGE('page-letter-p', 'letter', 'portrait', t('Letter portrait')),
   PAGE('page-a3-l', 'a3', 'landscape', t('A3 landscape')),
+  { id: 'plan-year', name: t('Calendar {year}', { year: yearText(PLAN.year) }), group: PLANNER, build: () => yearBoard(PLAN) },
+  { id: 'plan-month', name: monthName(PLAN.year, PLAN.month), group: PLANNER, build: () => monthBoard(PLAN) },
+  { id: 'plan-lessons', name: t('Lesson plan'), group: PLANNER, build: () => lessonBoard() },
   {
     id: 'blank', name: t('Blank board'), group: t('General'),
     build: () => []

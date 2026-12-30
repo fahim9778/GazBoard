@@ -1546,5 +1546,18 @@
  "That sum is not finished": "হিসাবটা এখনও শেষ হয়নি",
  "Tap the answer to put it on the board": "উত্তরে ট্যাপ করলে সেটা বোর্ডে বসবে",
  "Work a sum out on the card and tap the answer: it goes on the board as text.": "কার্ডে হিসাব করুন, উত্তরে ট্যাপ করুন: সেটা লেখা হয়ে বোর্ডে চলে যাবে।",
- "Tap the answer onto the board": "উত্তরে ট্যাপ করুন, বোর্ডে চলে যাবে"
+ "Tap the answer onto the board": "উত্তরে ট্যাপ করুন, বোর্ডে চলে যাবে",
+ "Happy New Year": "হ্যাপি নিউ ইয়ার",
+ "Planner {year}": "প্ল্যানার {year}",
+ "Calendar {year}": "ক্যালেন্ডার {year}",
+ "Lesson plan": "লেসন প্ল্যান",
+ "Week of:": "সপ্তাহ:",
+ "Day": "দিন",
+ "Topic": "বিষয়",
+ "Activities": "কার্যক্রম",
+ "Materials": "উপকরণ",
+ "Homework": "হোমওয়ার্ক",
+ "Year, month and lesson plan": "বছর, মাস আর লেসন প্ল্যান",
+ "Quicker search": "আরও দ্রুত খোঁজা",
+ "Remembers what you use most": "সবচেয়ে বেশি যা লাগে তা মনে রাখে"
 }

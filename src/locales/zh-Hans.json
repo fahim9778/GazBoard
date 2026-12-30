@@ -1546,5 +1546,18 @@
  "That sum is not finished": "算式还没写完",
  "Tap the answer to put it on the board": "点按答案，把它放到白板上",
  "Work a sum out on the card and tap the answer: it goes on the board as text.": "在卡片上算好，点按答案，它就会以文字形式出现在白板上。",
- "Tap the answer onto the board": "点按答案，直接放到白板上"
+ "Tap the answer onto the board": "点按答案，直接放到白板上",
+ "Happy New Year": "新年快乐",
+ "Planner {year}": "{year} 年计划",
+ "Calendar {year}": "{year} 年日历",
+ "Lesson plan": "教案",
+ "Week of:": "周次：",
+ "Day": "日期",
+ "Topic": "主题",
+ "Activities": "活动",
+ "Materials": "材料",
+ "Homework": "作业",
+ "Year, month and lesson plan": "年历、月历和教案",
+ "Quicker search": "更快的搜索",
+ "Remembers what you use most": "记住你最常用的功能"
 }

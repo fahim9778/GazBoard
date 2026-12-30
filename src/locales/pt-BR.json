@@ -1546,5 +1546,18 @@
  "That sum is not finished": "A conta ainda não terminou",
  "Tap the answer to put it on the board": "Toque na resposta para colocá-la no quadro",
  "Work a sum out on the card and tap the answer: it goes on the board as text.": "Faça a conta no cartão e toque na resposta: ela vai para o quadro como texto.",
- "Tap the answer onto the board": "Toque na resposta e ela aparece no quadro"
+ "Tap the answer onto the board": "Toque na resposta e ela aparece no quadro",
+ "Happy New Year": "Feliz Ano Novo",
+ "Planner {year}": "Planejador {year}",
+ "Calendar {year}": "Calendário {year}",
+ "Lesson plan": "Plano de aula",
+ "Week of:": "Semana de:",
+ "Day": "Dia",
+ "Topic": "Tema",
+ "Activities": "Atividades",
+ "Materials": "Materiais",
+ "Homework": "Lição de casa",
+ "Year, month and lesson plan": "Ano, mês e plano de aula",
+ "Quicker search": "Busca mais rápida",
+ "Remembers what you use most": "Lembra o que você mais usa"
 }

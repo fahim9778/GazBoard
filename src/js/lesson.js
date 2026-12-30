@@ -70,6 +70,7 @@ const TAIL_MS = 2000;
 export const SAMPLE_MS = 50;
 export const FPS = 30;
 const VOICE_BITRATE = 128000;
+const HOLD_MS = 600;          // how long a piece of the voice waits, to tell sound that is late from sound that is lost
 
 const even = (v) => Math.max(2, Math.round(v / 2) * 2);
 const clone = (v) => { try { return structuredClone(v); } catch { return JSON.parse(JSON.stringify(v)); } };
@@ -247,6 +248,11 @@ export class LessonRecorder {
      * starve the audio thread, and sound that never arrived would otherwise just be missing: every
      * word after it would play early against the board, more so the longer the lesson. So a gap
      * between where the sound has got to and where the lesson has got to is filled with silence.
+     *
+     * Late is not lost, though. When it is the PAGE that was busy (saving a big board, say), the sound
+     * is all there, only waiting to be read; filling its place with silence as well would push the voice
+     * behind the board for the rest of the lesson. So each piece says when it was made, and is held for a
+     * moment before it is used: silence goes in only for sound that is still missing after that moment.
      */
     a.catchUp = (upToMs) => {
       if (a.failed || a.encoder.state !== 'configured') return;
@@ -258,15 +264,26 @@ export class LessonRecorder {
       a.padded = (a.padded || 0) + gap;
       for (const step = Math.round(sr / 10); gap > 0; gap -= step) put(new Float32Array(Math.min(step, gap)));
     };
+    a.held = [];
+    a.settle = (all = false) => {
+      while (a.held.length && (all || a.held[a.held.length - 1].made - a.held[0].made > HOLD_MS)) {
+        let run = a.frames, missing = Infinity;
+        for (const h of a.held) { run += h.data.length; missing = Math.min(missing, Math.round((h.made / 1000) * sr) - run); }
+        const next = a.held.shift();
+        if (missing >= Math.round(sr * 0.08)) a.catchUp(((a.frames + missing) / sr) * 1000);
+        put(next.data);
+      }
+    };
     a.live = false;   // sound from before the lesson starts is not the lesson's
     tap.port.onmessage = (e) => {
       const m = e.data || {};
       if (m.flushed) { a.onFlushed?.(); return; }
       if (!m.samples || !a.live || a.failed || a.encoder.state !== 'configured') return;
-      const data = m.samples;
-      // where this piece should start: the lesson's time now, less the piece's own length
-      a.catchUp(this.now() - (data.length / sr) * 1000);
-      put(data);
+      // the lesson's time when the piece was finished, however long it then waited to be read
+      const waited = Math.max(0, Math.min(60000, Date.now() - (m.at || Date.now())));
+      a.waited = Math.max(a.waited || 0, waited);
+      a.held.push({ data: m.samples, made: this.now(performance.now() - waited) });
+      a.settle();
     };
     return a;
   }
@@ -400,6 +417,7 @@ export class LessonRecorder {
       await Promise.race([new Promise((r) => { a.onFlushed = r; a.tap.port.postMessage({ flush: true }); }), sleep(600)]);
       // the last message may still be on its way to this thread
       await sleep(20);
+      a.settle?.(true);
       // and the voice runs to the end of the lesson, however much of it the computer dropped
       a.catchUp?.(a.endMs != null ? a.endMs : this.now());
       if (a.encoder.state === 'configured') await a.encoder.flush();

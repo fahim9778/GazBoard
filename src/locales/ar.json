@@ -1546,5 +1546,18 @@
  "That sum is not finished": "العملية لم تكتمل بعد",
  "Tap the answer to put it on the board": "انقر على الجواب لوضعه على اللوح",
  "Work a sum out on the card and tap the answer: it goes on the board as text.": "احسب على البطاقة ثم انقر على الجواب: ينتقل إلى اللوح كنص.",
- "Tap the answer onto the board": "انقر على الجواب فيظهر على اللوح"
+ "Tap the answer onto the board": "انقر على الجواب فيظهر على اللوح",
+ "Happy New Year": "سنة جديدة سعيدة",
+ "Planner {year}": "مخطط {year}",
+ "Calendar {year}": "تقويم {year}",
+ "Lesson plan": "خطة الدرس",
+ "Week of:": "أسبوع:‏",
+ "Day": "اليوم",
+ "Topic": "الموضوع",
+ "Activities": "الأنشطة",
+ "Materials": "المواد",
+ "Homework": "الواجب المنزلي",
+ "Year, month and lesson plan": "السنة والشهر وخطة الدرس",
+ "Quicker search": "بحث أسرع",
+ "Remembers what you use most": "يتذكر أكثر ما تستخدمه"
 }

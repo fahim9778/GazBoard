@@ -5,7 +5,8 @@
 //
 //   - Find anything: one box. Type "ruler", "dark", "replay" or the name of a board and Enter does
 //     it. It knows every command the menus know, in the language the app is in, plus a few plain
-//     English words for each (so "erase" finds the eraser and "clock" the class timer).
+//     English words for each (so "erase" finds the eraser and "clock" the class timer). What
+//     somebody uses here again and again comes first, before anything is typed.
 //   - Did you know?: a light bulb beside Settings. Each press shows one tip about something GazBoard
 //     can do, with a button to try it there and then. It never opens by itself; a small dot says
 //     there is a tip not seen yet. Settings can take the bulb away.
@@ -19,6 +20,7 @@ import { scoreBoard } from './boardpicker.js';
 import { phoneAvailable } from './phonecard.js';
 import { lessonAvailable } from '../lesson.js';
 import { voiceAvailable } from './voice.js';
+import { fireworksSeason } from './newyear.js';
 
 /* ---------------- what can be found ---------------- */
 
@@ -92,6 +94,8 @@ export function findActions(app) {
     { id: 'help.tips', label: t('Did you know?'), words: 'tips tricks help hints ideas features', icon: 'bulb', run: () => app.tips?.open() },
     { id: 'help.shortcuts', label: t('Keyboard shortcuts'), words: 'keyboard shortcuts keys help', icon: 'help', key: '?', run: () => app.showShortcuts() },
     { id: 'help.checkUpdates', label: t('Check for updates…'), words: 'update upgrade new version', icon: 'update', run: () => app.checkForUpdates({ force: true }), show: () => !app.storeName?.() },
+    // a surprise, so it is not listed for anything but its own name (`only`)
+    { id: 'fun.newyear', label: t('Happy New Year'), words: 'fireworks', only: /^firewo/i, icon: 'bulb', run: () => { const d = new Date(); app.newYear.show(d.getFullYear() + (d.getMonth() === 11 ? 1 : 0)); }, show: () => fireworksSeason() },
     { id: 'help.about', label: t('About GazBoard'), words: 'about version who made', icon: 'board', run: () => app.showAbout() }
   ];
   return A.filter((a) => !a.show || safe(a.show));
@@ -113,11 +117,52 @@ export function scoreAction(a, q) {
   return scoreBoard(label + ' ' + (a.words || ''), q);
 }
 
+/*
+ * What this person keeps coming back to. Every choice made in the box is remembered (what, how often
+ * and when, on this device only), so the class timer looked for every morning is there before a word
+ * is typed. A choice counts for less as it gets older - half as much after ten days - so the list
+ * follows what somebody does now, not what they did last term.
+ */
+const HALF_LIFE = 10 * 24 * 60 * 60 * 1000;
+const KEEP_USES = 60;
+const SHOW_USED = 6;
+
+/** How much a remembered choice counts at this moment. */
+export function useWeight(u, now = Date.now()) {
+  if (!u || !(u.n > 0)) return 0;
+  return u.n * Math.pow(0.5, Math.max(0, now - (u.at || 0)) / HALF_LIFE);
+}
+
+const usesOf = (app) => (app.settings.finderUses && typeof app.settings.finderUses === 'object' ? app.settings.finderUses : {});
+
+/** Remember that `id` ('do:timer.open', 'board:abc') was chosen. */
+export function rememberUse(app, id, now = Date.now()) {
+  const next = { ...usesOf(app) };
+  next[id] = { n: Math.round((useWeight(next[id], now) + 1) * 1000) / 1000, at: now };
+  const kept = Object.entries(next).sort((x, y) => useWeight(y[1], now) - useWeight(x[1], now)).slice(0, KEEP_USES);
+  app.settings.finderUses = Object.fromEntries(kept);
+  app.noteSettings();
+}
+
+/** The remembered choices, the ones used most lately and most often first. */
+export function usedFirst(app, now = Date.now()) {
+  return Object.entries(usesOf(app)).map(([id, u]) => ({ id, w: useWeight(u, now), at: u?.at || 0 }))
+    .filter((x) => x.w > 0.05)
+    .sort((x, y) => y.w - x.w || y.at - x.at);
+}
+
 /** The actions that answer a search, best first. */
 export function findMatches(app, q, limit = 8) {
   const all = findActions(app);
   if (!String(q || '').trim()) return all.filter((a) => STARTERS.includes(a.id)).sort((a, b) => STARTERS.indexOf(a.id) - STARTERS.indexOf(b.id));
-  return all.map((a, i) => ({ a, s: scoreAction(a, q), i }))
+  const uses = usesOf(app), now = Date.now();
+  /*
+   * A favourite moves up among the things that answer, and is never shown for words it does not answer.
+   * One use only settles a near tie; three or so put it above a name that merely starts with the letters
+   * typed. The full name typed out still wins over everything.
+   */
+  const liked = (a, s) => (s >= 40 ? Math.min(1, useWeight(uses['do:' + a.id], now) / 3) * 1100 : 0);
+  return all.map((a, i) => { const s = a.only && !a.only.test(String(q).trim()) ? 0 : scoreAction(a, q); return { a, s: s > 0 ? s + (s >= 2000 ? 1100 : liked(a, s)) : 0, i }; })
     .filter((x) => x.s > 0)
     .sort((x, y) => y.s - x.s || x.i - y.i)
     .slice(0, limit)
@@ -171,14 +216,31 @@ export class Finder {
     this.el = null; this.input = null; this.list = null;
   }
 
+  /** Before anything is typed: what this person used here lately, actions and boards together. */
+  used() {
+    const acts = new Map(findActions(this.app).map((a) => [a.id, a])), here = this.app.store.doc.id;
+    const out = [];
+    for (const { id } of usedFirst(this.app)) {
+      const cut = id.indexOf(':'), kind = id.slice(0, cut), of = id.slice(cut + 1);
+      const act = kind === 'do' ? acts.get(of) : null;
+      const board = kind === 'board' && of !== here ? this.boards.find((b) => b.id === of) : null;     // deleted, or the one on screen: left out
+      if (act?.only) continue;
+      if (act) out.push({ act }); else if (board) out.push({ board });
+      if (out.length >= SHOW_USED) break;
+    }
+    return out;
+  }
+
   /** The rows for what is typed: actions first, then boards by name. */
   render() {
     const app = this.app, q = this.input.value.trim();
-    const acts = findMatches(app, q);
+    const used = q ? [] : this.used();
+    const usedActs = new Set(used.map((x) => x.act?.id));
+    const acts = findMatches(app, q).filter((a) => !usedActs.has(a.id));
     const boards = q ? this.boards
       .map((b) => ({ b, s: scoreBoard(b.name || t('Untitled board'), q) }))
       .filter((x) => x.s > 0 && x.b.id !== app.store.doc.id)
-      .sort((x, y) => y.s - x.s || (y.b.modified || 0) - (x.b.modified || 0))
+      .sort((x, y) => y.s - x.s || useWeight(usesOf(app)['board:' + y.b.id]) - useWeight(usesOf(app)['board:' + x.b.id]) || (y.b.modified || 0) - (x.b.modified || 0))
       .slice(0, 5).map((x) => x.b) : [];
     this.list.replaceChildren();
     const row = (kind, id, ic, label, key, run) => {
@@ -187,16 +249,23 @@ export class Finder {
         h('span', { class: 'finder-row-label' }, label),
         key ? h('kbd', { class: 'finder-key' }, key) : null);
       r.addEventListener('pointermove', () => { const rows = [...this.list.querySelectorAll('[data-find]')]; const i = rows.indexOf(r); if (i !== this.sel) { this.sel = i; this.mark(); } });
-      r.addEventListener('click', () => { this.close(); try { run(); } catch (e) { console.warn('[find] could not run', id, e); } });
+      r.addEventListener('click', () => { this.close(); rememberUse(app, kind + ':' + id); try { run(); } catch (e) { console.warn('[find] could not run', id, e); } });
       this.list.appendChild(r);
     };
-    for (const a of acts) row('do', a.id, a.icon, a.label, a.key, a.run);
+    const act = (a) => row('do', a.id, a.icon, a.label, a.key, a.run);
+    const board = (b) => row('board', b.id, 'board', b.name || t('Untitled board'), '', async () => {
+      const data = await window.board.boards.load(b.id);
+      if (data) await app.loadBoard(data);
+    });
+    if (used.length) {
+      this.list.appendChild(h('div', { class: 'finder-head' }, t('Recently used')));
+      for (const x of used) if (x.act) act(x.act); else board(x.board);
+      this.list.appendChild(h('div', { role: 'presentation', style: 'height:1px;margin:6px 10px;background:var(--stroke)' }));
+    }
+    for (const a of acts) act(a);
     if (boards.length) {
       this.list.appendChild(h('div', { class: 'finder-head' }, t('Boards')));
-      for (const b of boards) row('board', b.id, 'board', b.name || t('Untitled board'), '', async () => {
-        const data = await window.board.boards.load(b.id);
-        if (data) await app.loadBoard(data);
-      });
+      for (const b of boards) board(b);
     }
     if (!acts.length && !boards.length) this.list.appendChild(h('p', { class: 'finder-none' }, t('Nothing found for “{q}”', { q })));
     this.mark();

@@ -797,10 +797,10 @@ export class Interaction {
       case 'emoji': {
         // Landing on something that is already there should pick it up rather
         // than stamp on top of it - the same courtesy notes and text extend.
+        // Something locked is paper: it goes on top, the way ink does. Select still gets hold of it, to unlock it.
         const hit = pick(this.store, wp, 8 / this.surface.cam.z);
-        if (hit) {
+        if (hit && !hit.locked) {
           this.app.setSelection([hit.id]);
-          if (hit.locked) { this.app.hintLocked(); break; }
           this.app.setTool('select');
           this.startSelect(e, sp, wp);
           break;
@@ -811,10 +811,10 @@ export class Interaction {
       case 'text': case 'note': {
         // clicking something that is already there should get hold of it,
         // not drop a new note or text box on top of it
+        // Something locked is paper: it goes on top, the way ink does. Select still gets hold of it, to unlock it.
         const hit = pick(this.store, wp, 8 / this.surface.cam.z);
-        if (hit) {
+        if (hit && !hit.locked) {
           this.app.setSelection([hit.id]);
-          if (hit.locked) { this.app.hintLocked(); break; }
           if (['note', 'text', 'shape', 'table'].includes(hit.type)) {
             this.app.armToolRestore();
             this.app.setTool('select');
