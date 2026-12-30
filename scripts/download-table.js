@@ -17,6 +17,10 @@
 const START = '<!-- downloads:start -->', END = '<!-- downloads:end -->';
 const PLAY = 'https://play.google.com/store/apps/details?id=com.gazboard.app';
 const STORE = 'https://apps.microsoft.com/detail/9NXDZL9B284W';
+// the stores' own badges, as in the README; a release page needs the whole address of a picture
+const badge = (link, picture, says) => `<a href='${link}'><img src='${picture}' height='56' alt='${says}'></a>`;
+const PLAY_BADGE = badge(PLAY, 'https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png', 'Get it on Google Play');
+const STORE_BADGE = badge(STORE, 'https://raw.githubusercontent.com/fahim9778/GazBoard/main/docs/badges/msstore.svg', 'Download from the Microsoft Store');
 const WEB = 'https://gazboard.fahim9778.workers.dev/';
 
 /** What each build leaves on the release. `v` is the version with its dots escaped. */
@@ -35,7 +39,7 @@ const ready = (assets) => (assets || []).filter((a) => a && a.name && a.url && a
 function downloadTable(release, android = null) {
   const version = String(release.tagName || '').replace(/^v/, ''), v = version.replace(/\./g, '\\.');
   const files = ready(release.assets), rows = [], got = new Set();
-  rows.push(['**Windows**, from the store', `[Microsoft Store](${STORE})`]);
+  rows.push(['**Windows**, from the store', STORE_BADGE]);
   for (const d of DESKTOP) {
     const re = new RegExp(d.file(v), 'i'), hit = files.find((a) => re.test(a.name));
     if (!hit) continue;
@@ -43,7 +47,8 @@ function downloadTable(release, android = null) {
     rows.push([d.device, `[${d.label}](${hit.url})`]);
   }
   const apk = android && ready(android.assets).find((a) => /\.apk$/i.test(a.name));
-  rows.push(['**Android** phone or tablet', `[Google Play](${PLAY})` + (apk ? ` or [APK](${apk.url})` : '')]);
+  rows.push(['**Android** phone or tablet', PLAY_BADGE]);
+  if (apk) rows.push(['**Android**, without the store', `[APK file](${apk.url})`]);
   rows.push(['**Any device**, in the browser', `[Open the web version](${WEB})`]);
   const missing = [...new Set(DESKTOP.map((d) => d.family))].filter((f) => !got.has(f));
   const lines = ['## Which one do I download?', '', '| Your device | Download |', '| --- | --- |', ...rows.map((r) => `| ${r.join(' | ')} |`), ''];

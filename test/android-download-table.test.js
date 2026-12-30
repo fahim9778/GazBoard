@@ -37,7 +37,7 @@ test('a build that failed leaves no row and no link, and is named instead - whic
     const there = new Set(rel.assets.map((a) => a.url)), dead = links(t.text).filter((l) => l.includes('/download/') && !there.has(l));
     assert.deepEqual(dead, [], `built: ${ok.join(', ') || 'nothing'}\n${t.text}`);
     assert.deepEqual([...t.missing].sort(), all.filter((b) => !ok.includes(b)).map((b) => called[b]).sort(), t.text);
-    for (const shop of ['https://play.google.com/store/apps/details?id=com.gazboard.app', 'https://apps.microsoft.com/detail/9NXDZL9B284W']) assert.ok(links(t.text).includes(shop), `no link to ${shop}:\n${t.text}`);
+    for (const shop of ['https://play.google.com/store/apps/details?id=com.gazboard.app', 'https://apps.microsoft.com/detail/9NXDZL9B284W']) assert.ok(t.text.includes(`<a href='${shop}'><img src='https://`), `no link to ${shop}:\n${t.text}`);
     assert.ok(t.text.includes('web version'), t.text);
   }
 });

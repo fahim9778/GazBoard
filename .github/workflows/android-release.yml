@@ -222,6 +222,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ steps.version.outputs.version }}
           BUILD: ${{ steps.version.outputs.build }}
+          APK_NAME: ${{ steps.version.outputs.apk }}
         run: |
           set -euo pipefail
           NOTES="$(mktemp)"
@@ -236,16 +237,24 @@ jobs:
             else
               echo "::warning::No $WHATS_NEW - the Android release goes out with install notes only" >&2
             fi
-            echo "## Install"
+            echo "## Which one do I download?"
             echo
-            echo "**Easiest:** [get GazBoard on Google Play](https://play.google.com/store/apps/details?id=com.gazboard.app). It updates by itself there, but a new version can take a little longer to arrive, as Google checks it first."
+            # The download table. The APK is on this very release. /releases/latest
+            # is always the newest desktop release: Android goes out first, so a
+            # link to the desktop release of this same version would be dead until
+            # that one is built.
+            REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "| Your device | Download |"
+            echo "| --- | --- |"
+            echo "| **Android**, from the store (easiest) | <a href='https://play.google.com/store/apps/details?id=com.gazboard.app'><img src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height='56' alt='Get it on Google Play'></a> |"
+            echo "| **Android**, without the store | [APK file]($REPO_URL/releases/download/$TAG/$APK_NAME) |"
+            echo "| **Windows**, from the store | <a href='https://apps.microsoft.com/detail/9NXDZL9B284W'><img src='https://raw.githubusercontent.com/fahim9778/GazBoard/main/docs/badges/msstore.svg' height='56' alt='Download from the Microsoft Store'></a> |"
+            echo "| **Windows, Mac or Linux** | [Files for computers]($REPO_URL/releases/latest) |"
+            echo "| **Any device**, in the browser | [Open the web version](https://gazboard.fahim9778.workers.dev/) |"
             echo
-            # /releases/latest is always the newest desktop release. The Android
-            # release goes out first, so a link to the desktop release of this
-            # same version would be dead until that one is built.
-            echo "**On a computer?** [Get GazBoard for Windows, Mac or Linux]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest), or get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NXDZL9B284W)."
+            echo "New versions can reach the stores a little later, as each store checks them first."
             echo
-            echo "**Or install the file below:** GazBoard for Android $VERSION (build $BUILD). Download the .apk and open it on your phone. Android will ask you to allow installing from this source - that is normal for an app that does not come from the Play Store. If you have a test build installed, uninstall it first: it was signed with a different key and Android will refuse to replace it."
+            echo "**Installing the APK file:** this is GazBoard for Android $VERSION (build $BUILD). Download the .apk and open it on your phone. Android will ask you to allow installing from this source - that is normal for an app that does not come from the Play Store. If you have a test build installed, uninstall it first: it was signed with a different key and Android will refuse to replace it."
             echo
             echo "**Opening board files:** .gazboard and .openboard are GazBoard's own formats, so open them from inside GazBoard with Open board. GazBoard does not register as a general file viewer, so it will not appear in Open with for PDFs, images or other files."
             echo

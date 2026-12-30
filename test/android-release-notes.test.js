@@ -110,25 +110,31 @@ test('android: the release text is the same release-notes file plus install note
   const yml = read('.github/workflows/android-release.yml');
   const [publish] = runBlocks(yml, 'Publish the release');
   assert.ok(publish, 'could not find the "Publish the release" step');
+  // the step stops on a name it was not given (set -u), and that would be after the whole build
+  const given = yml.split('- name: Publish the release\n')[1].split('run: |')[0];
+  for (const n of ['TAG', 'VERSION', 'BUILD', 'APK_NAME']) assert.match(given, new RegExp(`^ +${n}: \\$\\{\\{ .+ \\}\\}$`, 'm'), `the publish step uses ${n} but is not given it:\n${given}`);
   // run the step up to the point where it would publish, then show what it wrote
   const upTo = publish.split('gh release create')[0] + '\ncat "$NOTES"\n';
   const dir = scratch();
   fs.mkdirSync(path.join(dir, 'release-notes'));
   const ours = '## What\'s Changed\n\n**Something new:** a whole paragraph that is long enough to have been wrapped by hand if anybody had done it.\n';
   fs.writeFileSync(path.join(dir, 'release-notes', '9.9.9.md'), ours);
-  const run = (version) => execFileSync(BASH, ['-c', upTo], { cwd: dir, env: { ...process.env, VERSION: version, BUILD: '1', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'fahim9778/GazBoard' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().replace(/\r\n/g, '\n');
+  const run = (version) => execFileSync(BASH, ['-c', upTo], { cwd: dir, env: { ...process.env, VERSION: version, BUILD: '1', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'fahim9778/GazBoard', TAG: `android-${version}-v1`, APK_NAME: `the-app-${version}.apk` }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().replace(/\r\n/g, '\n');
   const text = run('9.9.9');
   assert.ok(text.startsWith(ours), `the release-notes file should come first, as written. Got:\n${text.slice(0, 400)}`);
-  assert.match(text, /## Install/, `the install notes are missing:\n${text}`);
+  assert.match(text, /Installing the APK file/, `the install notes are missing:\n${text}`);
   assert.match(text, /GazBoard for Android 9\.9\.9 \(build 1\)/, `the version and build are not filled in:\n${text}`);
-  assert.ok(text.includes('](https://play.google.com/store/apps/details?id=com.gazboard.app)'), `no link to Google Play:\n${text}`);
-  assert.ok(text.includes('](https://apps.microsoft.com/detail/9NXDZL9B284W)'), `no link to the Microsoft Store:\n${text}`);
+  assert.ok(text.includes("<a href='https://play.google.com/store/apps/details?id=com.gazboard.app'><img src='https://"), `no link to Google Play:\n${text}`);
+  assert.ok(text.includes("<a href='https://apps.microsoft.com/detail/9NXDZL9B284W'><img src='https://"), `no link to the Microsoft Store:\n${text}`);
+  assert.ok(text.includes('](https://github.com/fahim9778/GazBoard/releases/download/android-9.9.9-v1/the-app-9.9.9.apk)'), `the APK link is not this release's own file:\n${text}`);
+  const table = text.split('\n').filter((l) => l.startsWith('|'));
+  assert.ok(table.length === 7 && table.every((l) => l.split('|').length === 4), `the downloads should be a table of 5 rows and 2 columns:\n${table.join('\n')}`);
   // the desktop release of the same version does not exist yet at this point, so it must be the "latest" address
   assert.ok(text.includes('](https://github.com/fahim9778/GazBoard/releases/latest)'), `no working link to the desktop downloads:\n${text}`);
   const wrapped = wrappedLines(text);
   assert.deepEqual(wrapped, [], `paragraphs broken across lines show up squashed on the release page:\n${wrapped.join('\n')}`);
   const without = run('1.0.0');
-  assert.match(without, /## Install/, `with no notes file the install notes must still go out:\n${without}`);
+  assert.match(without, /Installing the APK file/, `with no notes file the install notes must still go out:\n${without}`);
 });
 
 test('every release-notes file keeps each paragraph on one line', () => {
