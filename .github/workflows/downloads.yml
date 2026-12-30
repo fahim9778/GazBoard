@@ -1,0 +1,65 @@
+# Puts the "Which one do I download?" table on a desktop release.
+#
+# release.yml calls this once all its builds have ended, however they ended: the
+# table lists only files that are really on the release, so a failed build leaves
+# no dead link. Press "Re-run failed jobs" on that run, and this runs again too
+# and adds the row.
+#
+# It can also be run by hand from the Actions tab (Run workflow) with a tag like
+# v8.1.0, for a release that is already out. Running it twice does no harm.
+name: downloads
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Desktop release to put the table on, like v8.1.0'
+        type: string
+        required: true
+
+permissions:
+  contents: write        # only to rewrite the release's text
+
+jobs:
+  table:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the download table
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a desktop release tag like v8.1.0"; exit 1; }
+          FIELDS=tagName,url,body,assets
+          if ! gh release view "$TAG" --json "$FIELDS" > release.json; then
+            echo "::warning::There is no release $TAG - no build got as far as making one, so there is nothing to list"
+            exit 0
+          fi
+          # the Android release of the same version, its newest build
+          ANDROID="$(gh release list --limit 60 --json tagName,isDraft --jq '.[] | select(.isDraft == false) | .tagName' | grep -E "^android-${TAG#v}-v[0-9]+$" | sort -V | tail -1 || true)"
+          : > android.json
+          if [ -n "$ANDROID" ]; then gh release view "$ANDROID" --json "$FIELDS" > android.json; fi
+          node scripts/download-table.js release.json android.json > notes.md
+          gh release edit "$TAG" --notes-file notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      # every file the table points at has to open, or this goes red
+      - name: Try the links
+        run: |
+          set -euo pipefail
+          [ -s notes.md ] || exit 0
+          BAD=0
+          for url in $(grep -oE 'https://github\.com/[^)]+/releases/download/[^)]+' notes.md); do
+            if curl -fsIL --retry 4 --retry-delay 5 --retry-all-errors -o /dev/null "$url"; then echo "opens: $url"; else echo "::error::does not open: $url"; BAD=1; fi
+          done
+          exit $BAD

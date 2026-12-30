@@ -238,7 +238,14 @@ jobs:
             fi
             echo "## Install"
             echo
-            echo "GazBoard for Android $VERSION (build $BUILD). Download the .apk and open it on your phone. Android will ask you to allow installing from this source - that is normal for an app that does not come from the Play Store. If you have a test build installed, uninstall it first: it was signed with a different key and Android will refuse to replace it."
+            echo "**Easiest:** [get GazBoard on Google Play](https://play.google.com/store/apps/details?id=com.gazboard.app). It updates by itself there, but a new version can take a little longer to arrive, as Google checks it first."
+            echo
+            # /releases/latest is always the newest desktop release. The Android
+            # release goes out first, so a link to the desktop release of this
+            # same version would be dead until that one is built.
+            echo "**On a computer?** [Get GazBoard for Windows, Mac or Linux]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest), or get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NXDZL9B284W)."
+            echo
+            echo "**Or install the file below:** GazBoard for Android $VERSION (build $BUILD). Download the .apk and open it on your phone. Android will ask you to allow installing from this source - that is normal for an app that does not come from the Play Store. If you have a test build installed, uninstall it first: it was signed with a different key and Android will refuse to replace it."
             echo
             echo "**Opening board files:** .gazboard and .openboard are GazBoard's own formats, so open them from inside GazBoard with Open board. GazBoard does not register as a general file viewer, so it will not appear in Open with for PDFs, images or other files."
             echo

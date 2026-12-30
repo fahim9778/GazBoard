@@ -493,6 +493,17 @@ jobs:
             echo "$ON" | grep -qxF "$n" || { echo "::error::$n is not on the release - Macs cannot update themselves without it"; exit 1; }
           done
 
+  # The table of downloads under the release notes. After all three builds, also
+  # when one of them failed: it lists the files that are there (see downloads.yml).
+  downloads:
+    needs: [windows, linux, macos]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/downloads.yml
+    with:
+      tag: ${{ github.ref_name }}
+
   web:
     needs: [validate-version]
     runs-on: ubuntu-24.04  # pinned: ubuntu-latest became 26.04 in Nov 2026 and its package mirror broke the release

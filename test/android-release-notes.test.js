@@ -116,11 +116,15 @@ test('android: the release text is the same release-notes file plus install note
   fs.mkdirSync(path.join(dir, 'release-notes'));
   const ours = '## What\'s Changed\n\n**Something new:** a whole paragraph that is long enough to have been wrapped by hand if anybody had done it.\n';
   fs.writeFileSync(path.join(dir, 'release-notes', '9.9.9.md'), ours);
-  const run = (version) => execFileSync(BASH, ['-c', upTo], { cwd: dir, env: { ...process.env, VERSION: version, BUILD: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().replace(/\r\n/g, '\n');
+  const run = (version) => execFileSync(BASH, ['-c', upTo], { cwd: dir, env: { ...process.env, VERSION: version, BUILD: '1', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'fahim9778/GazBoard' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().replace(/\r\n/g, '\n');
   const text = run('9.9.9');
   assert.ok(text.startsWith(ours), `the release-notes file should come first, as written. Got:\n${text.slice(0, 400)}`);
   assert.match(text, /## Install/, `the install notes are missing:\n${text}`);
   assert.match(text, /GazBoard for Android 9\.9\.9 \(build 1\)/, `the version and build are not filled in:\n${text}`);
+  assert.ok(text.includes('](https://play.google.com/store/apps/details?id=com.gazboard.app)'), `no link to Google Play:\n${text}`);
+  assert.ok(text.includes('](https://apps.microsoft.com/detail/9NXDZL9B284W)'), `no link to the Microsoft Store:\n${text}`);
+  // the desktop release of the same version does not exist yet at this point, so it must be the "latest" address
+  assert.ok(text.includes('](https://github.com/fahim9778/GazBoard/releases/latest)'), `no working link to the desktop downloads:\n${text}`);
   const wrapped = wrappedLines(text);
   assert.deepEqual(wrapped, [], `paragraphs broken across lines show up squashed on the release page:\n${wrapped.join('\n')}`);
   const without = run('1.0.0');
