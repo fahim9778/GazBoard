@@ -5,7 +5,7 @@ import { openPopover, closePopover, h, isOpen } from './popover.js';
 import {
   PEN_COLORS, PEN_EFFECTS, NEON_COLORS, HIGHLIGHTER_COLORS, NOTE_COLORS, TEXT_COLORS,
   SHAPE_STROKES, SHAPE_FILLS, SHAPES, SHAPE_LABELS, shapeIcon,
-  PENS, penList, penById, rememberPen, heldPenId, penIcon, FONTS, PENCIL_GRAPHITE
+  PENS, penList, penById, rememberPen, heldPenId, penIcon, FONT_CHOICES, PENCIL_GRAPHITE
 } from './palettes.js';
 import { EMOJI_GROUPS, searchEmoji } from '../core/emoji.js';
 import { inkPaint, isDarkBoard, isDarkColor } from '../core/render.js';
@@ -813,7 +813,7 @@ export function openToolPopover(app, anchor, tool) {
         return b;
       })),
       h('h4', { style: 'margin-top:12px' }, t('Font')),
-      fontRow(FONTS, s.noteFont, (id) => {
+      fontRow(FONT_CHOICES, s.noteFont, (id) => {
         s.noteFont = id; app.saveSettings(); app.applyToSelection({ font: id }, 'note');
       })
     );
@@ -824,7 +824,7 @@ export function openToolPopover(app, anchor, tool) {
       h('h4', { style: 'margin-top:12px' }, t('Size')),
       sizeRow([16, 24, 32, 48, 72], s.textSize, (v) => { s.textSize = v; app.saveSettings(); app.applyToSelection({ fontSize: v }, 'text'); }),
       h('h4', { style: 'margin-top:12px' }, t('Font')),
-      fontRow(FONTS, s.textFont, (id) => {
+      fontRow(FONT_CHOICES, s.textFont, (id) => {
         s.textFont = id; app.saveSettings(); app.applyToSelection({ font: id }, 'text');
       })
     );
