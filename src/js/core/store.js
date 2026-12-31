@@ -13,6 +13,7 @@ import { t } from '../i18n.js';
 import { pickQuote, quoteId } from './quotes.js';
 import { outgoing } from '../live/ops.js';
 import { cleanWriters } from '../live/who.js';
+import { cleanMates } from '../live/merge.js';
 
 export const CLIENT_ID = uid('c');
 
@@ -449,6 +450,7 @@ export class Store {
       origin: d.origin || undefined,
       quote: quoteId(d.quote),
       writers: cleanWriters(d.writers),          // the other people who wrote on it (live/who.js)
+      mates: d.mates || undefined,               // how it looked when last written on together (live/merge.js)
       pageDates: d.pageDates && d.pageDates.length ? d.pageDates.slice() : undefined,
       background: d.background, pages: d.pages.map((p) => ({ ...p })), page: d.pages[0] || null,
       camera: d.camera, objects: d.order.map((id) => d.objects[id]).filter(Boolean), ...extra };
@@ -477,6 +479,8 @@ export class Store {
     if (d.quote === undefined) delete d.quote;
     const writers = cleanWriters(data.writers);
     if (writers) d.writers = writers;
+    const mates = cleanMates(data.mates);
+    if (mates) d.mates = mates;
     d.background = { ...d.background, ...(data.background || {}) };
     d.pages = pagesFrom(data);
     // the days the sheets were started, kept while the board is an infinite canvas (see App.setPageSize)

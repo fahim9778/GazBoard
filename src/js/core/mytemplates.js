@@ -75,6 +75,7 @@ export function boardFromTemplate(data, { id, name, today, now = Date.now() }) {
   doc.created = now;
   doc.modified = now;
   delete doc.origin;
+  delete doc.mates;
   delete doc.quote;
   const dated = (p) => (p && p.date ? { ...p, date: today } : p);
   if (Array.isArray(doc.pages)) doc.pages = doc.pages.map(dated);

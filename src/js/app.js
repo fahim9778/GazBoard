@@ -170,7 +170,7 @@ export const DEFAULT_SETTINGS = {
   // Pictures go to the other device at board size (no longer than SEND_PICTURE_PX
   // on their long side) unless this is switched on. See picturesForSending().
   syncFullPictures: false,
-  // Boards written on together with another device, and the copy kept here (see ui/live.js).
+  // Boards written on together with another device, and the one copy kept here (see ui/live.js).
   liveCopies: {},
   // The version whose "New in GazBoard" card has been shown (see ui/news.js).
   newsSeen: ''
@@ -586,6 +586,7 @@ class App {
     if (this._storageSwitching || this._storageSettling) return;
     clearTimeout(this._saveTimer);
     try { this.textEditor?.commit(); } catch { /* nothing being typed */ }
+    if (this.live?.noteSeen() && this.settings.autosave) this._unsaved = true;
     try {
       if (this._unsaved) await this.persist();
       else if (this._persistInFlight) await this._persistInFlight;
@@ -5235,6 +5236,7 @@ class App {
     });
     document.addEventListener('wheel', () => this.textEditor.reposition(), { passive: true });
     window.addEventListener('beforeunload', () => {
+      this.live?.noteSeen();
       if (this.settings.autosave) this.persist();
     });
   }

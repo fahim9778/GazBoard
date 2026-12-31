@@ -53,10 +53,11 @@ export class LiveSession {
    * @param {Function} [o.gesture]      () => the kind of gesture in flight, or null
    * @param {Function} [o.room]         async () => void: waits while the line has plenty to carry already
    * @param {Function} [o.onRemote]     ({ box }) after something from the other side went on
+   * @param {Function} [o.onSame]       (hashes) the two boards are known to be the same at this moment
    * @param {Function} [o.prepare]      async (ops) => ops: pictures made ready to travel
    */
-  constructor({ role, store, send, them = '', surface = null, gesture = () => null, onRemote = () => {}, prepare = null, room = async () => {}, checkAfter = CHECK_AFTER_MS }) {
-    Object.assign(this, { role, store, them, surface, gesture, onRemote, prepare, room, checkAfter });
+  constructor({ role, store, send, them = '', surface = null, gesture = () => null, onRemote = () => {}, prepare = null, onSame = () => {}, room = async () => {}, checkAfter = CHECK_AFTER_MS }) {
+    Object.assign(this, { role, store, them, surface, gesture, onRemote, prepare, onSame, room, checkAfter });
     this._send = send;
     this.n = 0;                 // official changes so far
     this.made = 0;              // the guest's own, numbered
@@ -282,6 +283,7 @@ export class LiveSession {
       const f = await this.fingerprint();
       if (!f || this.over) { if (!this.over) this.checkSoon(); return; }
       this.stats.checks++;
+      this.onSame(this.hashes);
       this.post({ t: 'check', n: this.n, h: f.h });
     }, this.checkAfter);
   }
@@ -314,7 +316,7 @@ export class LiveSession {
     const f = await this.fingerprint();
     if (!f || this.over || m.n !== this.n || !this.settled()) return;
     this.stats.checks++;
-    if (f.h === m.h || this.accepted === f.h + m.h) return;
+    if (f.h === m.h || this.accepted === f.h + m.h) { this.onSame(this.hashes); return; }
     this.accepted = f.h + m.h;                                   // asked once about this very difference, not for ever
     this.post({ t: 'compare', order: f.order, list: f.list, doc: f.doc });
   }

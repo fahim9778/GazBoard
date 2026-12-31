@@ -20,6 +20,8 @@ import * as Bin from '../core/bin.js';
 import { LiveLink } from '../live/link.js';
 import { LiveSession } from '../live/session.js';
 import { clean } from '../live/ops.js';
+import { planMerge, mergeOps, seenOf, hashesOf, cleanMates } from '../live/merge.js';
+import { Store } from '../core/store.js';
 import { colourOf, shortId, incomingBy, UNKNOWN } from '../live/who.js';
 
 const ASK_MS = 300000;
@@ -39,6 +41,8 @@ const INK_GONE_MS = 2000;
 const INK_POINTS = 400;
 /** Leave the view alone this long after its owner last touched the board. */
 const HANDS_OFF_MS = 3000;
+/** The most objects looked over at once to note how the board looks; more waits for the next quiet moment. */
+const LOOK_OVER = 400;
 /** How long the name stays by the last thing written. */
 const NAME_STAYS_MS = 3000;
 /**
@@ -126,7 +130,8 @@ export class WriteTogether {
     this.ownUp();
     // they start out looking at what you are looking at
     const sf = app.surface, v = sf.cam.viewport(sf.width, sf.height);
-    this.startSession(me).begin({ ...exportable(app.store.toJSON()), view: { x: v.x + v.w / 2, y: v.y + v.h / 2, w: v.w } });
+    const root = this.rootOf(app.store.doc);
+    this.startSession(me).begin({ ...exportable(app.store.toJSON()), root, view: { x: v.x + v.w / 2, y: v.y + v.h / 2, w: v.w } });
     me.phase = 'on';
     me.arrive = true;
     link.start();
@@ -149,6 +154,7 @@ export class WriteTogether {
         const by = new Map(pics.map((op, i) => [op, small[i]]));
         return ops.map((op) => (by.has(op) ? { ...op, obj: by.get(op) } : op));
       },
+      onSame: (hashes) => this.noteSeen(hashes),
       room: async () => { while (!me.link.done && me.link.waiting > PLENTY_CHARS) await new Promise((r) => setTimeout(r, 40)); },
       onRemote: ({ box }) => {
         this.keepName(me);
@@ -277,29 +283,39 @@ export class WriteTogether {
     const app = this.app, { board, objects } = me.got;
     me.got = null;
     this.startSession(me);                                       // what comes next waits in it until the board is open
-    const key = me.peer.deviceId + '/' + (board.id || 'board');
-    const id = me.boardId = (await this.copyFromLastTime(key)) || uid('b');
-    if (this.now !== me) return;
-    const { origin, camera, thumb, view, ...rest } = board;
+    const root = String(board.root || board.id || 'board').slice(0, 128), old = me.peer.deviceId + '/' + (board.id || 'board');
+    const { origin, camera, thumb, view, mates, root: _root, ...rest } = board;
+    let was = null, plan = null;
     try {
-      await app.loadBoard({ ...rest, id, objects }, { claimed: true, silent: true, noMigrationPrompt: true });
+      was = await this.copyFromLastTime(root, old);
+      if (was) plan = await this.whatWasDoneHere(me, was, { ...rest, objects });
+    } catch (e) { console.error('[live] could not put the copy from last time together with this one:', e); was = null; }
+    const asItCame = await hashesOf(objects);
+    const id = me.boardId = was ? was.id : uid('b');
+    if (this.now !== me) return;
+    try {
+      const names = was && was.writers ? { ...(rest.writers || {}), ...was.writers } : rest.writers;
+      await app.loadBoard({ ...rest, writers: names, mates: { ...(was && was.mates), root }, id, objects }, { claimed: true, silent: true, noMigrationPrompt: true });
       if (this.now !== me) return;
       if (!me.session.ready) throw new Error('not opened');
+      this.noteSeen(asItCame, true);                                 // as it came: from here on, whatever is done here is ours
+      const merged = plan && plan.n ? this.putBack(plan) : 0;
+      app.settings.liveCopies = this.withCopy(root, id, old);
       const sf = app.surface;
       if (view && [view.x, view.y, view.w].every(Number.isFinite) && view.w > 0) {
         sf.cam.z = Math.min(4, Math.max(0.05, sf.width / view.w));
         sf.cam.centerOn(view, sf.width, sf.height);
         app.afterCamera();
       }
-      if (!folderOf(app.settings, id)) moveBoard(app.settings, id, app.deviceFolder(me.peer));
-      me.key = key;
+      if (!was && !folderOf(app.settings, id)) moveBoard(app.settings, id, app.deviceFolder(me.peer));
       this.keepName(me);
       app.saveSettings();
       app.panels?.boardsChanged?.();
       me.phase = 'on';
       me.arrive = true;
       this.show();
-      app.toast(t('You joined “{board}”. {name} sees what you write.', { board: app.store.doc.name, name: me.peer.name }), 'check', 4500);
+      app.toast(merged ? t('You joined “{board}”. What you each wrote since last time is together on it.', { board: app.store.doc.name })
+        : t('You joined “{board}”. {name} sees what you write.', { board: app.store.doc.name, name: me.peer.name }), 'check', merged ? 6000 : 4500);
       app.persist({ force: true, gentle: true }).catch(() => {});
     } catch (e) {
       console.error('[live] could not open the shared board:', e);
@@ -307,27 +323,81 @@ export class WriteTogether {
     }
   }
 
-  /**
-   * The copy kept from the last time this very board was written on together, if nobody has touched
-   * it since: then it is that same board again, and not a second one beside it.
-   */
-  async copyFromLastTime(key) {
-    const s = this.app.settings, was = s.liveCopies && s.liveCopies[key];
-    if (!was || Bin.isBinned(s, was.id)) return null;
-    if (this.app.store.doc.id === was.id) await this.app.saveBeforeLeaving();
-    try { const d = await window.board.boards.load(was.id); return d && d.modified === was.modified ? was.id : null; } catch { return null; }
+  /** The name a board goes by among everybody who writes on it, whoever's copy it is. */
+  rootOf(doc) {
+    if (!doc.mates) doc.mates = { root: doc.id, with: {} };
+    return doc.mates.root;
   }
-  rememberCopy(me) {
-    const app = this.app, st = me.session;
-    if (me.role !== 'guest' || !me.key || app.store.doc.id !== me.boardId) return;
-    const all = { ...(app.settings.liveCopies || {}) };
-    delete all[me.key];
-    // something here never reached the other device: then this copy is its own board from now on
-    if (!st.pending.length && !st.inbox.length) all[me.key] = { id: me.boardId, modified: app.store.doc.modified };
+
+  /**
+   * The board kept here from the last time this very board was written on together - or, when it
+   * was this device's board to begin with and the other one is now inviting to it, the original.
+   * Then it is that same board again, and never a second one beside it. Null when there is none.
+   *
+   * @param {string} root  see rootOf
+   * @param {string} old   the way GazBoard 8.0 and 8.1.0 noted it
+   */
+  async copyFromLastTime(root, old) {
+    const app = this.app, s = app.settings, copies = s.liveCopies || {};
+    for (const [id, how] of [[copies[root] && copies[root].id, 'copy'], [root, 'original'], [copies[old] && copies[old].id, 'old']]) {
+      if (!id || Bin.isBinned(s, id)) continue;
+      let d = null;
+      if (app.store.doc.id === id) { await app.saveBeforeLeaving(); d = structuredClone(app.store.toJSON()); }
+      else { try { d = await window.board.boards.load(id); } catch { d = null; } }
+      if (!d || d.id !== id || !Array.isArray(d.objects)) continue;
+      // one with the same number that was only ever SENT here is a board of its own
+      if (how === 'original' && !(d.mates && d.mates.root === root)) continue;
+      if (how === 'copy' && d.mates && d.mates.root !== root) continue;
+      return { ...d, untouched: how === 'old' && d.modified === copies[old].modified };
+    }
+    return null;
+  }
+
+  /** What was done on the copy here since the two boards were last the same (live/merge.js). */
+  async whatWasDoneHere(me, was, board) {
+    const mine = new Store(), theirs = new Store();
+    mine.load(was.untouched ? was : await this.app.resolveAssets(was));
+    theirs.load(board);
+    if (was.untouched) return null;
+    const seen = mine.doc.mates && mine.doc.mates.with[shortId(me.peer.deviceId)] || null;
+    return planMerge(mine.doc, theirs.doc, seen, () => uid('o'));
+  }
+
+  /** ...done again on the board that has just arrived. It crosses like anything else written here. */
+  putBack(plan) {
+    const st = this.app.store, ops = mergeOps(st.doc, plan), frozen = st.frozen;
+    if (!ops.length) return 0;
+    st.frozen = false;                                           // View mode keeps hands off the board; this is not a hand
+    try { st.commit('together', ops); } finally { st.frozen = frozen; }
+    st.undoStack.length = 0;                                     // it was all done long ago: not the first thing Undo takes back
+    return ops.length;
+  }
+
+  /** Which board here is the one everybody knows as `root`. */
+  withCopy(root, id, old) {
+    const all = { ...(this.app.settings.liveCopies || {}) };
+    delete all[root]; delete all[old];
+    all[root] = { id };
     const keys = Object.keys(all);
-    for (const k of keys.slice(0, Math.max(0, keys.length - 100))) delete all[k];
-    app.settings.liveCopies = all;
-    app.saveSettings();
+    for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete all[k];
+    return all;
+  }
+
+  /**
+   * Note, with the board, how it looks now that both devices have the same one. Only when that is
+   * known: nothing on its way in either direction. Otherwise the note from the last quiet moment
+   * stands, and what never arrived counts as written since. Never holds up a pen: with a lot to
+   * look over it waits for the next quiet moment.
+   */
+  noteSeen(hashes = null, whole = false, me = this.now) {
+    const st = this.app.store, se = me && me.session;
+    if (!se || !se.ready || (me.boardId && st.doc.id !== me.boardId)) return false;
+    if (!whole && (me.phase !== 'on' || se.pending.length || se.inbox.length || se.queued || me.link.out.length)) return false;
+    const seen = seenOf(st.doc, hashes || se.hashes, whole ? Infinity : LOOK_OVER);
+    if (!seen) return false;
+    const m = st.doc.mates || { root: st.doc.id };
+    st.doc.mates = cleanMates({ root: m.root, with: { ...(m.with || {}), [shortId(me.peer.deviceId)]: { ...seen, at: Date.now() } } });
+    return true;
   }
 
   /** A board has just been put on the screen. */
@@ -385,11 +455,13 @@ export class WriteTogether {
     clearInterval(me.penTimer);
     me.pen = null;
     this.clearTheirInk(me);
-    try { if (me.session?.ready) this.rememberCopy(me); } catch { /* it opens as a new copy next time */ }
+    // how it looked at the end goes into the file too, on both devices: either may do the inviting next time
+    const noted = me.session?.ready && this.noteSeen(me.session.hashes, false, me);
     me.session?.detach();
     if (me.link) { if (bye) me.link.close({ t: 'bye' }); else me.link.end('stopped'); }
     this.show();
     if (message) this.app.toast(message, 'help', 6000);
+    if (noted) this.app.persist({ force: true, gentle: true }).catch(() => {});
   }
 
   /** The window is closing: say so if there is still time to. */

@@ -16,6 +16,9 @@ export function planningFor(now = new Date()) {
   return { year: now.getFullYear() + (dec ? 1 : 0), month: dec ? 0 : now.getMonth() };
 }
 
+/** The month after that one: next month's page is made in the last days of this one. */
+export const monthAfter = ({ year, month }) => (month === 11 ? { year: year + 1, month: 0 } : { year, month: month + 1 });
+
 /** Where the week starts and which days are its weekend: 0 is Sunday. */
 export function weekRules(locale, zone) {
   try {

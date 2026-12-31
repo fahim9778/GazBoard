@@ -685,6 +685,7 @@ export function exportable(doc) {
   // "C:\\Users\\...\\Downloads\\board.gazboard" to whoever you share the file with
   // is nobody's business but yours.
   const { origin, ...doc2 } = doc;
+  delete doc2.mates;         // ...and so is what it remembers of writing together (live/merge.js)
   doc = doc2;
   return { ...doc, objects: doc.objects.map((o) => {
     if (!o || o.type !== 'image' || !o.missing || !o.assetId) return o;

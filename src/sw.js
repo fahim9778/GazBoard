@@ -78,6 +78,7 @@ const PRECACHE_ASSETS = [
   './js/live/ops.js',
   './js/live/session.js',
   './js/live/who.js',
+  './js/live/merge.js',
   './js/contact.js',
   './js/core/recent.js', './js/core/pencilsound.js',
   './js/core/maths.js',

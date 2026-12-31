@@ -3,7 +3,7 @@
 import { uid } from './core/util.js';
 import { drawObject } from './core/render.js';
 import { t } from './i18n.js';
-import { planningFor, yearText, monthName, yearBoard, monthBoard, lessonBoard } from './core/yearplan.js';
+import { planningFor, monthAfter, yearText, monthName, yearBoard, monthBoard, lessonBoard } from './core/yearplan.js';
 
 const T = (text, x, y, w, size = 34, align = 'left') => ({
   id: uid('t'), type: 'text', x, y, w, h: size * 1.5, text, fontSize: size,
@@ -58,8 +58,23 @@ const PAGE = (id, paper, orientation, name) => ({
   id, name, group: 'Canvas size', page: { paper, orientation }, build: () => []
 });
 
-const PLAN = planningFor();
-const PLANNER = t('Planner {year}', { year: yearText(PLAN.year) });
+/** The planner, for the day it is asked for: GazBoard may have been open since last month. */
+export function plannerTemplates(now = new Date()) {
+  const plan = planningFor(now), next = monthAfter(plan), group = t('Planner {year}', { year: yearText(plan.year) });
+  const month = (id, p) => ({ id, name: monthName(p.year, p.month) + (p.year === plan.year ? '' : ' ' + yearText(p.year)), group, build: () => monthBoard(p) });
+  return [
+    { id: 'plan-year', name: t('Calendar {year}', { year: yearText(plan.year) }), group, build: () => yearBoard(plan) },
+    month('plan-month', plan),
+    month('plan-next', next),
+    { id: 'plan-lessons', name: t('Lesson plan'), group, build: () => lessonBoard() }
+  ];
+}
+const isPlanner = (x) => x.id.startsWith('plan-');
+/** Every template, as of today. */
+export function templatesNow(now = new Date()) {
+  const fresh = plannerTemplates(now), at = TEMPLATES.findIndex(isPlanner), rest = TEMPLATES.filter((x) => !isPlanner(x));
+  return [...rest.slice(0, at), ...fresh, ...rest.slice(at)];
+}
 
 export const TEMPLATES = [
   PAGE('page-infinite', 'infinite', 'portrait', t('Infinite canvas')),
@@ -68,9 +83,7 @@ export const TEMPLATES = [
   PAGE('page-letter-l', 'letter', 'landscape', t('Letter landscape')),
   PAGE('page-letter-p', 'letter', 'portrait', t('Letter portrait')),
   PAGE('page-a3-l', 'a3', 'landscape', t('A3 landscape')),
-  { id: 'plan-year', name: t('Calendar {year}', { year: yearText(PLAN.year) }), group: PLANNER, build: () => yearBoard(PLAN) },
-  { id: 'plan-month', name: monthName(PLAN.year, PLAN.month), group: PLANNER, build: () => monthBoard(PLAN) },
-  { id: 'plan-lessons', name: t('Lesson plan'), group: PLANNER, build: () => lessonBoard() },
+  ...plannerTemplates(),
   {
     id: 'blank', name: t('Blank board'), group: t('General'),
     build: () => []

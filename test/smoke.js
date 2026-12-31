@@ -11365,7 +11365,7 @@ async function run(win, app) {
   /* ---- the planner templates, and the New Year surprise ---- */
   {
     const p = await js(`
-      const P = await import('app://board/js/core/yearplan.js'), { TEMPLATES, templateThumb } = await import('app://board/js/templates.js');
+      const P = await import('app://board/js/core/yearplan.js'), { TEMPLATES, templatesNow, templateThumb } = await import('app://board/js/templates.js');
       const a = window.app, r = {}; const wait = (ms) => new Promise((res) => setTimeout(res, ms));
       const at = (y, m, d) => new Date(y, m, d, 12);
       r.plan = [at(2026, 10, 30), at(2026, 11, 1), at(2027, 0, 1), at(2028, 1, 29)].map((d) => { const x = P.planningFor(d); return x.year + '-' + (x.month + 1); });
@@ -11377,6 +11377,10 @@ async function run(win, app) {
         if (seen.length !== new Date(y, m + 1, 0).getDate() || seen.some((d, i) => d !== i + 1)) r.wrong.push(['days', y, m + 1, first]);
       }
       r.weeks = ['bn-BD', 'de-DE', 'en-US', 'en-GB@Asia/Dhaka'].map((l) => { const w = P.weekRules(...l.split('@')); return l + ':' + w.first + ':' + w.weekend.join(''); });
+      // this month's page and the next one's, looked up on the day - not on the day GazBoard was started
+      const pages = (d) => { const all = templatesNow(d), i = all.findIndex((x) => x.id === 'plan-month'); return all.slice(i, i + 2).map((x) => x.name + ':' + x.build().filter((o) => o.type === 'text' && /^[0-9]+$/.test(o.text)).length).join() + '/' + all[i].group; };
+      r.months = [at(2027, 0, 31), at(2027, 1, 1), at(2027, 10, 30), at(2027, 11, 5), at(2028, 0, 31)].map(pages);
+      r.same = templatesNow().map((x) => x.id).join() === TEMPLATES.map((x) => x.id).join();
       r.ids = TEMPLATES.filter((x) => x.id.startsWith('plan-')).map((x) => x.id);
       r.boards = {};
       for (const id of r.ids) {
@@ -11417,7 +11421,9 @@ async function run(win, app) {
     check('the planner is for the year ahead from December on', p.plan.join() === '2026-11,2027-1,2027-1,2028-2', has);
     check('every day of six years sits under its own weekday, whichever day the week starts', p.wrong.length === 0, JSON.stringify(p.wrong.slice(0, 5)));
     check('the week follows the country', p.weeks[0] === 'bn-BD:0:56' && p.weeks[1] === 'de-DE:1:60' && p.weeks[2] === 'en-US:0:60' && p.weeks[3] === 'en-GB@Asia/Dhaka:0:56', p.weeks.join(' '));
-    check('year, month and lesson plan each make a board that clears the toolbar', p.ids.length === 3 && p.boards['plan-year'].tables === 12 && p.boards['plan-month'].n > 28 && p.boards['plan-lessons'].tables === 1
+    check('the planner offers this month and the next, as of the day the list is opened',
+      p.same && p.months.join(' ') === 'January:31,February:28/Planner 2027 February:28,March:31/Planner 2027 November:30,December:31/Planner 2027 January:31,February:29/Planner 2028 January:31,February:29/Planner 2028', JSON.stringify([p.same, p.months]));
+    check('year, month and lesson plan each make a board that clears the toolbar', p.ids.length === 4 && p.boards['plan-next'].n > 28 && p.boards['plan-year'].tables === 12 && p.boards['plan-month'].n > 28 && p.boards['plan-lessons'].tables === 1
       && Object.values(p.boards).every((b) => b.clear && b.thumb), has);
     check('the New Year has its days: a week of greeting, ten days for the fireworks', p.days === '-- gf gf -f -f --' && p.greeting === 'Happy New Year !!' && p.greetingAfter === 'Happy Inking !!', has);
     check('the fireworks play once a year, only at a quiet moment, and leave nothing behind',
@@ -24193,6 +24199,118 @@ module.exports.run = async (win, app) => {
   check('bringing one line to the front sends one line, and nothing malformed is let in',
     together.front.length === 1 && JSON.stringify(together.clean) === JSON.stringify([{ t: 'set', id: 'a', after: { x: 1 } }, { t: 'doc', after: { name: 'n' } }, { t: 'add', obj: { id: 'p', type: 'image', src: '', missing: true } }]),
     JSON.stringify({ front: together.front, ms: together.frontMs, clean: together.clean }));
+  }
+
+  {
+  /* ---- writing together again: one board, with what both did in between - never another copy ---- */
+  const one = await js(`
+    const { Store } = await import('app://board/js/core/store.js');
+    const { LiveLink } = await import('app://board/js/live/link.js');
+    const { LiveSession } = await import('app://board/js/live/session.js');
+    const { planMerge, mergeOps, seenOf } = await import('app://board/js/live/merge.js').catch(() => ({}));
+    const app = window.app, L = app.live, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { let v; try { v = await f(); } catch {} if (v) return v; await wait(15); } return false; };
+    const thing = (id, x, more) => ({ id, type: 'shape', kind: 'rect', x, y: 300, w: 80, h: 60, rotation: 0, stroke: '#c50f1f', fill: 'none', lineWidth: 3, ...more });
+    const words = (id, text) => ({ id, type: 'text', x: 0, y: 600, w: 200, h: 40, text, fontSize: 24, color: '#201f1e', align: 'left', valign: 'top', rotation: 0, font: 'ui' });
+    const ids = (st) => st.doc.order.slice().sort().join();
+    const r = {}, kept = { net: L.net, copies: app.settings.liveCopies, folders: JSON.stringify(app.settings.folders || []), boardFolders: JSON.stringify(app.settings.boardFolders || {}) };
+    const boards = async () => (await window.board.boards.list()).map((b) => b.id);
+    const from = { deviceId: 'dev-onecopy', name: 'Mina phone', paired: true };
+    const answers = {}; let tick = 0, theirs = null, ses = null, link = null, cut = false;
+    const put = (q) => new Promise((res) => { const id = 'o' + (++tick); answers[id] = res; L.question({ ticket: id, message: JSON.parse(JSON.stringify(q)), from }); });
+    L.net = { live: async () => ({ ok: true, reply: {} }), liveAnswer: async (ticket, reply) => { const w = answers[ticket]; if (w) w(reply); return !!w; } };
+    // they invite, with the board they have; this device joins
+    const theyInvite = async (extra = {}) => {
+      const sid = 'one' + (++tick), a = put({ k: 'ask', sid, board: { name: theirs.doc.name, items: theirs.count } });
+      await until(() => document.querySelector('#overlay.show .live-join')); document.querySelector('.live-join').click(); await a;
+      link = new LiveLink({ sid, request: async (q) => { if (cut) throw new Error('no route'); return JSON.parse(JSON.stringify(await put(q))); }, onMessage: (m) => { if (m.t !== 'bye') ses.receive(m); } });
+      ses = new LiveSession({ role: 'host', store: theirs, send: (m) => link.send(m), checkAfter: 60 });
+      const { mates, origin, ...plain } = theirs.toJSON(); ses.begin({ ...plain, ...extra }); link.start();
+      await until(() => L.now && L.now.phase === 'on'); await agree();
+    };
+    const agree = () => until(() => ids(theirs) === ids(app.store) && L.now && !L.now.session.pending.length && !link.out.length && ses.stats.checks > 0, 5000);
+    const theyLeave = async () => { link.close({ t: 'bye' }); await until(() => !L.now); ses.detach(); await wait(80); await app.persist({ force: true }); };
+    app.newBoard(true); app.store.add(thing('elsewhere', 0)); await app.persist({ force: true }); const other = app.store.doc.id;
+    const openOther = async () => app.loadBoard(await window.board.boards.load(other), { silent: true });
+
+    theirs = new Store(); theirs.load({ id: 'b-mina', name: 'Mina board', objects: [thing('t1', 10), thing('t2', 200), thing('t3', 300), thing('t4', 400), words('w1', 'one')], camera: { x: 0, y: 0, z: 1 } });
+    await theyInvite(); const copy = app.store.doc.id; app.store.add(thing('g1', 500)); await agree(); await wait(300); await agree();
+    await theyLeave(); r.started = await boards();
+    // each goes on alone
+    app.store.add(thing('g2', 600)); app.store.remove(['t1']); app.store.update('t3', { stroke: '#107c10' }); app.store.update('w1', { text: 'one, here' });
+    theirs.add(thing('t5', 700)); theirs.remove(['t2']); theirs.update('t4', { stroke: '#0f6cbd' }); theirs.update('w1', { text: 'one, there' });
+    await app.persist({ force: true }); await openOther(); await theyInvite();
+    const texts = (st) => st.objects.filter((o) => o.type === 'text').map((o) => o.text).sort().join('|');
+    r.both = [app.store.doc.id === copy, ids(app.store) === ids(theirs), ['g1', 'g2', 't3', 't4', 't5'].every((id) => app.store.has(id) && theirs.has(id)), ['t1', 't2'].some((id) => app.store.has(id) || theirs.has(id)), theirs.get('t3').stroke, app.store.get('t4').stroke, texts(theirs), texts(app.store), app.store.canUndo];
+    r.said = [...document.querySelectorAll('#toasts .toast')].map((e) => e.innerText).some((s) => /since last time is together/.test(s));
+    // opening another board in the middle; and the same with one more line, twice over
+    for (let k = 0; k < 2; k++) { app.store.add(thing('again' + k, 800 + k)); await agree(); await openOther(); await until(() => !L.now); ses.detach(); link.end(); await theyInvite(); }
+    r.left = [app.store.doc.id === copy, app.store.has('again0') && theirs.has('again1')];
+    // GazBoard closed without a word (its window shut, the phone put it to sleep): nothing gets the chance to tidy up
+    app.store.add(thing('asleep', 900)); await agree(); await app.persist({ force: true });
+    { const me = L.now; L.now = null; clearInterval(me.penTimer); me.session.detach(); me.link.end('stopped'); L.show(); ses.detach(); link.end(); }
+    await openOther(); await theyInvite(); r.closed = [app.store.doc.id === copy, app.store.has('asleep') && ids(app.store) === ids(theirs)];
+    // the Wi-Fi goes, both go on writing, and it does not come back
+    cut = true; app.store.add(thing('offhere', 1000)); theirs.add(thing('offthere', 1100)); app.store.remove(['g1']); await wait(200); r.unsent = L.now.session.pending.length;
+    ses.detach(); link.end(); cut = false; L.stop(); await wait(100); await app.persist({ force: true });
+    await theyInvite(); r.wifi = [app.store.doc.id === copy, ['offhere', 'offthere'].every((id) => app.store.has(id) && theirs.has(id)), app.store.has('g1') || theirs.has('g1'), ids(app.store) === ids(theirs)];
+    await theyLeave(); const now = await boards(); r.boards = [now.length - r.started.length, now.filter((id) => !r.started.includes(id))]; r.started = r.started.length;
+
+    // looking on in View mode loses nothing either
+    app.store.add(thing('viewed', 1200)); await app.persist({ force: true }); app.store.frozen = true; await theyInvite(); r.view = [app.store.frozen, theirs.has('viewed')]; app.store.frozen = false; await theyLeave();
+
+    // the other way round: this device's own board, and next time THEY do the inviting
+    app.newBoard(true); app.store.rename('Mine first'); app.store.add(thing('m1', 10)); app.store.add(thing('m2', 90)); await app.persist({ force: true }); const own = app.store.doc.id, folderWas = JSON.stringify(app.settings.boardFolders || {});
+    let there = null; const real = L.net;
+    L.net = { ...real, live: async (p, q) => { q = JSON.parse(JSON.stringify(q)); if (q.k === 'ask') { there = { store: new Store() }; there.link = new LiveLink({ sid: q.sid, onMessage: (m) => { if (m.t === 'start') there.got = { ...m.board, objects: [] }; else if (m.t === 'part') there.got.objects.push(...m.objects); else if (m.t === 'go') { there.store.load({ ...there.got, id: 'b-their-copy' }); there.session = new LiveSession({ role: 'guest', store: there.store, send: (x) => there.link.send(x), checkAfter: 60 }).attach(); } else if (m.t !== 'bye') there.session.receive(m); } }); return { ok: true, reply: { yes: true } }; }
+      if (q.k === 'cancel') return { ok: true, reply: { ok: true } }; return { ok: true, reply: JSON.parse(JSON.stringify(await there.link.handle(q))) }; } };
+    await L.invite(from); await until(() => there.session && there.store.count === 2); await wait(3000); r.root = [there.got.root === own, 'mates' in there.got]; L.stop(); await wait(200); there.session.detach(); await app.persist({ force: true });
+    L.net = real; theirs = there.store; theirs.add(thing('from-them', 50)); theirs.remove(['m2']); app.store.add(thing('m3', 170)); await app.persist({ force: true }); const n0 = (await boards()).length;
+    await openOther(); await theyInvite({ root: there.got.root });
+    r.reverse = [app.store.doc.id === own, ids(app.store), ids(theirs), (await boards()).length - n0]; await theyLeave(); r.stays = !JSON.stringify(app.settings.boardFolders || {}).includes(own);
+
+    // what 8.0 and 8.1.0 left behind: no note of how it looked, so nothing is taken away, and still no second copy
+    app.newBoard(true); app.store.rename('Old times'); for (const o of [thing('o1', 10), thing('o2', 90), thing('ohere', 170)]) app.store.add(o); await app.persist({ force: true }); const oldCopy = app.store.doc.id;
+    app.settings.liveCopies = { ...app.settings.liveCopies, 'dev-onecopy/b-old': { id: oldCopy, modified: 5 } };
+    theirs = new Store(); theirs.load({ id: 'b-old', name: 'Old times', objects: [thing('o1', 10), thing('othere', 250)] }); await openOther(); await theyInvite();
+    r.old = [app.store.doc.id === oldCopy, ids(app.store), ids(theirs)]; await theyLeave();
+    // a board with the same number that was only ever sent here is not written over
+    app.newBoard(true); app.store.doc.id = 'b-sent'; app.store.add(thing('sent', 10)); await app.persist({ force: true }); theirs = new Store(); theirs.load({ id: 'b-sent', name: 'Sent', objects: [thing('s2', 10)] }); await openOther(); await theyInvite();
+    const sent = await window.board.boards.load('b-sent'); r.sent = [app.store.doc.id !== 'b-sent', sent.objects.map((o) => o.id).join()]; await theyLeave();
+    // none of the notes leave this device, and they are kept with the board
+    const { exportable } = await import('app://board/js/export.js'); const file = await window.board.boards.load(copy); r.notes = [!!(file.mates && file.mates.root === 'b-mina' && file.mates.with['dev-onecop']), 'mates' in exportable(file)];
+
+    // the rule itself, over many made-up boards: everything either did stands, and nothing else changes
+    { let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; }; r.rule = []; let made = 0;
+      for (let k = 0; k < 150; k++) {
+        const base = Array.from({ length: 12 }, (_, i) => thing('b' + i, i * 10)), A = new Store(), B = new Store();
+        A.load({ id: 'x', name: 'n', objects: structuredClone(base) }); B.load({ id: 'x', name: 'n', objects: structuredClone(base) }); const seen = seenOf(A.doc), want = new Map(base.map((o) => [o.id, o.stroke]));
+        for (const o of base) { const a = rnd(5), b = rnd(5), id = o.id; // 0 deletes, 1 recolours, the rest leave it
+          if (a === 0) A.remove([id]); if (a === 1) A.update(id, { stroke: '#aaaaaa' }); if (b === 0) B.remove([id]); if (b === 1) B.update(id, { stroke: '#bbbbbb' });
+          if (b === 1) want.set(id, '#bbbbbb'); else if (a === 1) want.set(id, '#aaaaaa'); else if (a === 0 || b === 0) want.delete(id); }
+        for (let i = 0; i < rnd(4); i++) { A.add(thing('a-new' + i, 5)); want.set('a-new' + i, '#c50f1f'); } for (let i = 0; i < rnd(4); i++) { B.add(thing('b-new' + i, 5)); want.set('b-new' + i, '#c50f1f'); }
+        if (k % 3 === 0) A.rename('from a'); const plan = await planMerge(A.doc, B.doc, seen, () => 'dup' + (++made)); B.commit('m', mergeOps(B.doc, plan));
+        const got = JSON.stringify([...B.objects.map((o) => [o.id, o.stroke])].sort()), exp = JSON.stringify([...want].sort()); if (got !== exp || B.doc.name !== (k % 3 === 0 ? 'from a' : 'n')) r.rule.push([k, got, exp]);
+      } }
+    // and what looking a full board over costs the moment it ends
+    { const S = new Store(); S.load({ id: 'big', name: 'n', objects: Array.from({ length: 6000 }, (_, i) => ({ id: 's' + i, type: 'stroke', color: '#222', width: 4, points: Array.from({ length: 40 }, (_, k) => ({ x: k, y: i, p: .5 })), bbox: { x: 0, y: i, w: 40, h: 0 } })) }); const t = performance.now(); r.big = [seenOf(S.doc, new Map(), 400) === null, Math.round(performance.now() - t)]; }
+    L.net = kept.net; app.settings.liveCopies = kept.copies; app.settings.folders = JSON.parse(kept.folders); app.settings.boardFolders = JSON.parse(kept.boardFolders); app.saveSettings(); app.newBoard(true); document.getElementById('toasts').innerHTML = '';
+    return r;
+  `);
+  const has = JSON.stringify({ ...one, rule: (one.rule || []).slice(0, 2) });
+  check('joining again opens the same board, with what both did in between: written, rubbed out and changed on either side',
+    JSON.stringify(one.both.slice(0, 6)) === '[true,true,true,false,"#107c10","#0f6cbd"]' && one.both[8] === false && one.said, has);
+  check('a text both changed stays in both wordings', one.both[6] === 'one, here|one, there' && one.both[7] === one.both[6], has);
+  check('opening another board, or closing GazBoard, and joining again makes no second copy', one.left.every(Boolean) && one.closed.every(Boolean), has);
+  check('what was written while the Wi-Fi was gone, and never sent, is on both boards afterwards', one.unsent >= 1 && JSON.stringify(one.wifi) === '[true,true,false,true]', has);
+  check('five times together, and still one board on this device', one.boards[0] === 0, has);
+  check('joining in View mode loses nothing and leaves View mode on', one.view[0] === true && one.view[1] === true, has);
+  check('when the other one invites to a board that was yours to begin with, yours opens, where it always was', JSON.stringify(one.reverse) === '[true,"from-them,m1,m3","from-them,m1,m3",0]' && one.stays && one.root[0] === true && one.root[1] === false, has);
+  check('a copy from GazBoard 8.0 or 8.1.0 is used again too, and nothing on either is lost', JSON.stringify(one.old) === '[true,"o1,o2,ohere,othere","o1,o2,ohere,othere"]', has);
+  check('a board that was only sent here is never written over', JSON.stringify(one.sent) === '[true,"sent"]', has);
+  check('the notes for this are kept with the board, and never go out with it', JSON.stringify(one.notes) === '[true,false]', has);
+  check('150 made-up boards: everything either side did stands, and nothing else changes', one.rule.length === 0, has);
+  check('a full board nobody has looked over yet does not hold anything up when it ends', one.big[0] === true && one.big[1] < 30, has);
   }
 
   {

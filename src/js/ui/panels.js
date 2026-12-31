@@ -4,7 +4,7 @@ import { t, LANGUAGES, currentLanguage } from '../i18n.js';
 import { packFor, isInstalled, isActive, installFromFile, remove as removeFontPack, sizeLabel } from '../fontpack.js';
 import { h } from './popover.js';
 import { icon } from './icons.js';
-import { TEMPLATES, templateThumb } from '../templates.js';
+import { templatesNow, templateThumb } from '../templates.js';
 import { PAPER, paperForPage } from './pdfdialog.js';
 import { exportBoards } from '../board-export.js';
 import { BOARD_COLORS, PATTERNS } from './palettes.js';
@@ -123,7 +123,7 @@ export function createPanels(app) {
     if (app.viewMode) { app.hintViewMode(); return; }
     open('templates', t('Templates'), () => {
       const groups = new Map();
-      for (const t of TEMPLATES) {
+      for (const t of templatesNow()) {
         if (!groups.has(t.group)) groups.set(t.group, []);
         groups.get(t.group).push(t);
       }
@@ -135,9 +135,10 @@ export function createPanels(app) {
         const sec = h('div', { class: 'section' }, h('h5', {}, group));
         const grid = h('div', { class: 'tpl-grid' });
         for (const t of list) {
-          if (!thumbCache.has(t.id)) thumbCache.set(t.id, templateThumb(t));
+          const pic = t.id + '|' + t.name;                       // the planner's months change
+          if (!thumbCache.has(pic)) thumbCache.set(pic, templateThumb(t));
           const btn = h('button', { class: 'tpl', title: t.name });
-          const img = h('img', { class: 'thumb', src: thumbCache.get(t.id), alt: '' });
+          const img = h('img', { class: 'thumb', src: thumbCache.get(pic), alt: '' });
           btn.appendChild(img);
           btn.appendChild(h('span', { class: 'name' }, t.name));
           btn.addEventListener('click', () => { app.applyTemplate(t); close(); });

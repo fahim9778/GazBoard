@@ -1559,5 +1559,6 @@
  "Homework": "হোমওয়ার্ক",
  "Year, month and lesson plan": "বছর, মাস আর লেসন প্ল্যান",
  "Quicker search": "আরও দ্রুত খোঁজা",
- "Remembers what you use most": "সবচেয়ে বেশি যা লাগে তা মনে রাখে"
+ "Remembers what you use most": "সবচেয়ে বেশি যা লাগে তা মনে রাখে",
+ "You joined “{board}”. What you each wrote since last time is together on it.": "আপনি “{board}” বোর্ডে যোগ দিয়েছেন। গতবারের পর দুজনে যা লিখেছেন, সব এখন একসাথে আছে।"
 }
