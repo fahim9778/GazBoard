@@ -61,6 +61,17 @@ class InsetsTest {
     screenshot("android-focus-lost.png")
     return "activity: $activity; windows: $windows\nlog:\n$log"
   }
+  /**
+   * On a slow build machine the emulator's own home screen sometimes stops answering, and Android
+   * puts its "isn't responding" question on top of GazBoard. That is about another app, so that app
+   * is closed, which takes the question away. If it is ever about GazBoard, it stays, and the test fails.
+   */
+  private fun closeStuckNeighbour() {
+    val asked = shell("dumpsys window").lines().firstOrNull { "mCurrentFocus" in it && "Application Not Responding: " in it } ?: return
+    val app = asked.substringAfter("Application Not Responding: ").takeWhile { it.isLetterOrDigit() || it == '.' || it == '_' }
+    val ours = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+    if (app.isNotEmpty() && app != ours) shell("am force-stop $app")
+  }
   private fun ready(scenario: ActivityScenario<MainActivity>) {
     until("Editor did not load") { js(scenario, "!!window.app && !!document.getElementById('toolbar').children.length") == "true" }
     js(scenario, "app.commitTextEdit(); app.dismissOverlay(); app.panels.close(); app.setTool('pen');")
@@ -148,6 +159,7 @@ class InsetsTest {
         until("Editor window did not gain focus") {
           var focused = false
           scenario.onActivity { focused = it.web.hasWindowFocus() }
+          if (!focused) closeStuckNeighbour()
           focused
         }
       } catch (error: AssertionError) {
