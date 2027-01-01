@@ -120,7 +120,7 @@ export class MathEditor {
         if (window.katex && g.name === 'Structures' && shownTex !== '') {
           try {
             const shown = shownTex ?? tex.replace('@', 'x').replace(/\{\}/g, '{y}').replace('\\text{x}', '\\text{abc}');
-            b.innerHTML = window.katex.renderToString(shown, { throwOnError: true, displayMode: false });
+            b.innerHTML = window.katex.renderToString(shown, { throwOnError: true, displayMode: false, trust: false });
             b.classList.add('typeset');
           } catch { /* keep the plain label */ }
         }

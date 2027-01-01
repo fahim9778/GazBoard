@@ -51,7 +51,7 @@
     "electron": "^43.8.1",
     "electron-builder": "^26.15.3",
     "jszip": "^3.10.1",
-    "mammoth": "^1.8.0",
+    "mammoth": "^1.13.1",
     "pdfjs-dist": "4.10.38"
   },
   "build": {
@@ -196,5 +196,14 @@
   "desktopName": "gazboard.desktop",
   "dependencies": {
     "electron-updater": "6.8.10"
+  },
+  "overrides": {
+    "tar": "^8.2.4",
+    "semver@^5": "^5.7.3",
+    "semver@^6": "^6.3.2",
+    "semver@^7": "^7.8.6",
+    "semver@~7.7.3": "^7.8.6",
+    "minimatch@^9": "^11.0.33",
+    "minimatch@^10": "^11.0.33"
   }
 }

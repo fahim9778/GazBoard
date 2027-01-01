@@ -1506,6 +1506,41 @@ async function runTests() {
     check('colouring pages checks failed', false, e.message);
   }
 
+  /* ---------------- The libraries that ship inside the app ---------------- */
+  // src/vendor holds copies, and no security alert looks there: a fixed package.json alone fixes nothing for the people using it.
+  for (const [copy, from] of [['mammoth.browser.min.js', 'mammoth/mammoth.browser.min.js'], ['jszip.min.js', 'jszip/dist/jszip.min.js'],
+    ['pdf.min.mjs', 'pdfjs-dist/build/pdf.min.mjs'], ['pdf.worker.min.mjs', 'pdfjs-dist/build/pdf.worker.min.mjs']]) {
+    const mod = from.split('/')[0];
+    try {
+      const sum = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 12);
+      const ours = sum(path.join(SRC, 'vendor', copy)), theirs = sum(path.join(ROOT, 'node_modules', from));
+      const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', mod, 'package.json'), 'utf8')).version;
+      check(`src/vendor/${copy} is the copy from the installed ${mod}`, ours === theirs, `ours ${ours}, ${mod} ${version} has ${theirs}; if they differ, run "npm ci", then copy node_modules/${from} over it`);
+    } catch (e) { check(`src/vendor/${copy} is the copy from the installed ${mod}`, false, e.message); }
+  }
+  // A Word file can carry style rules of its own, and one badly made rule used to hold the import for minutes (GHSA-fp33-4hh4-xjj5).
+  // In a process of its own, so that a freeze is a failure here and not a test run that never ends.
+  {
+    const code = `
+      // src/ is marked as modules, and these two are the older kind of script: read and run, not required
+      const load = (f) => { const m = { exports: {} }; new Function('module', 'exports', 'require', require('fs').readFileSync(f, 'utf8'))(m, m.exports, require); return m.exports; };
+      const JSZip = load(${JSON.stringify(path.join(SRC, 'vendor/jszip.min.js'))}), word = load(${JSON.stringify(path.join(SRC, 'vendor/mammoth.browser.min.js'))});
+      (async () => {
+        const z = new JSZip(), ns = 'http://schemas.openxmlformats.org/';
+        z.file('[Content_Types].xml', '<Types xmlns="' + ns + 'package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>');
+        z.file('_rels/.rels', '<Relationships xmlns="' + ns + 'package/2006/relationships"><Relationship Id="r1" Type="' + ns + 'officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+        z.file('word/document.xml', '<w:document xmlns:w="' + ns + 'wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p></w:body></w:document>');
+        z.file('mammoth/style-map', "p[style-name='" + '\\\\a'.repeat(5000));
+        const arrayBuffer = await z.generateAsync({ type: 'arraybuffer' }), t = Date.now();
+        const r = await word.convertToHtml({ arrayBuffer });
+        console.log(JSON.stringify({ html: r.value, ms: Date.now() - t }));
+      })();`;
+    const run = require('node:child_process').spawnSync(process.execPath, ['-e', code], { cwd: require('node:os').tmpdir(), timeout: 20000, encoding: 'utf8' });
+    let got = null; try { got = JSON.parse(run.stdout); } catch { /* said below */ }
+    check('a Word file with a badly made style rule opens at once and does not freeze', !!got && got.html.includes('Hello') && got.ms < 10000,
+      got ? JSON.stringify(got) : `no answer: ${run.error?.code || 'exit ' + run.status} ${String(run.stderr).slice(0, 300)}`);
+  }
+
   /* ---------------- Results Summary ---------------- */
   console.log(`\n========================================`);
   console.log(`  Web/PWA Test Suite: ${pass} passed, ${fail} failed`);
