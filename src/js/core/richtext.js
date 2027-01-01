@@ -489,7 +489,7 @@ export function runsToHtml(runs, text, base = {}) {
     if (eff.bold) css.push('font-weight:bold');
     if (eff.italic) css.push('font-style:italic');
     if (eff.underline) css.push('text-decoration:underline');
-    if (eff.color) css.push('color:' + eff.color);
+    if (eff.color && /^[#\w(),.%\s/-]+$/.test(eff.color)) css.push('color:' + eff.color);      // a colour, and nothing that could end the style
     const body = escHtml(refsAsWords(r.t)).replace(/\n/g, '<br>');
     out += css.length ? `<span style="${css.join(';')}">${body}</span>` : body;
   }

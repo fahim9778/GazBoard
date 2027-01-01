@@ -317,10 +317,13 @@ function macAppPath(exe) {
 
 const MAC_FW = '/usr/libexec/ApplicationFirewall/socketfilterfw';
 
+/** Words the shell takes as they are. In double quotes it would still run a $(command) in a folder's name. */
+const shLiteral = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
 function macScript(app) {
   return `
 FW=${JSON.stringify(MAC_FW)}
-APP=${JSON.stringify(app)}
+APP=${shLiteral(app)}
 if [ ! -x "$FW" ]; then echo "tool=none"; exit 0; fi
 echo "tool=alf"
 echo "global=$("$FW" --getglobalstate 2>/dev/null | tr -d '\\n')"

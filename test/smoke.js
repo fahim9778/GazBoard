@@ -6497,6 +6497,46 @@ async function run(win, app) {
     const one = srcs(slides[0]);
     return { slides: slides.length, pictures: one.length, distinct: new Set(one).size };
   `);
+  // A PowerPoint file from a stranger, through the real built-in import. Its font name and its colours try to end the
+  // style they are written into and run something. Were it to run, it would only answer the import with the word RAN.
+  {
+    const JSZip = require('jszip'), zip = await JSZip.loadAsync(await fs.readFile(path.join(FIX, 'sample.pptx')));
+    const run = `x'&quot;>&lt;img src=x onerror=&quot;board.convertError({token:new URLSearchParams(location.search).get('token'),message:'RAN '+typeof board.readFile})&quot;>`;
+    const slide = zip.file(/^ppt\/slides\/slide\d+\.xml$/)[0], xml = await slide.async('string');
+    const at = xml.lastIndexOf('</p:spTree>');
+    const box = (rPr, words) => `<p:sp><p:nvSpPr><p:cNvPr id="990" name="t"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="900000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="en-US">${rPr}</a:rPr><a:t>${words}</a:t></a:r></a:p></p:txBody></p:sp>`;
+    zip.file(slide.name, xml.slice(0, at) + box(`<a:latin typeface="${run}"/>`, 'ONE') + box(`<a:solidFill><a:srgbClr val="${run}"/></a:solidFill>`, 'TWO') + box('<a:solidFill><a:srgbClr val="C00000"/></a:solidFill><a:latin typeface="Noto Sans"/>', 'THREE') + xml.slice(at));
+    const bad = path.join(OUT, 'stranger.pptx'); await fs.writeFile(bad, await zip.generateAsync({ type: 'nodebuffer' }));
+    // straight to the built-in converter's own window, so it is the one tested on a computer with Office or LibreOffice too
+    const { BrowserWindow, ipcMain } = require('electron');
+    let answer, hands, inner; try {
+      const win2 = hands = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false } });
+      const said = []; const hear = (kind) => (_e, m) => { if (m.token === 'stranger') said.push(kind + (m.message ? ': ' + m.message : '')); };
+      const onReady = hear('ready'), onError = hear('error'); ipcMain.on('convert:ready', onReady); ipcMain.on('convert:error', onError);
+      try {
+        await win2.loadURL('app://board/convert.html?' + new URLSearchParams({ token: 'stranger', kind: 'slides', file: bad, finalLook: '1' }));
+        for (let i = 0; i < 100 && !said.length; i++) await sleep(100);
+        await sleep(500);                                    // and time for anything that got in to speak up
+        answer = said.join(' | ');
+        inner = await win2.webContents.executeJavaScript(`(() => { const html = document.getElementById('root').innerHTML, sp = [...document.querySelectorAll('.sh span')], three = sp.find((x) => x.textContent === 'THREE');
+          return { tags: document.querySelectorAll('[onerror]').length, words: ['ONE', 'TWO', 'THREE'].filter((w) => sp.some((x) => x.textContent === w)).length, color: three && three.style.color, font: three && three.style.fontFamily }; })()`);
+      } finally { ipcMain.removeListener('convert:ready', onReady); ipcMain.removeListener('convert:error', onError); }
+    } finally { if (hands) hands.destroy(); await fs.unlink(bad).catch(() => {}); }
+    check('a PowerPoint file cannot run anything through its font names or colours, and still comes in',
+      answer === 'ready' && inner.tags === 0 && inner.words === 3 && inner.color === 'rgb(192, 0, 0)' && /Noto Sans/.test(inner.font), JSON.stringify({ answer, inner }));
+    // the page's own rules refuse it as well, should something ever slip past the cleaning
+    const page = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true } });
+    let rules; try {
+      await page.loadURL('app://board/convert.html?kind=none');
+      rules = await page.webContents.executeJavaScript(`new Promise((done) => { window.ran = 0; const seen = []; document.addEventListener('securitypolicyviolation', (e) => seen.push(e.effectiveDirective));
+        document.getElementById('root').innerHTML = '<img src="data:image/png;base64,AAAA" onerror="window.ran = 1"><img src="https://example.invalid/a.png">'; const v = document.createElement('video'); v.src = URL.createObjectURL(new Blob(['x'], { type: 'video/mp4' })); document.body.append(v); 
+        // the refusal is only told once the broken picture has been looked at, which a slow computer takes its time over: wait for it, not for a clock
+        const t0 = performance.now(), look = () => { const ms = Math.round(performance.now() - t0), told = seen.some((d) => /^script-src/.test(d)) && seen.includes('img-src');
+          if (told || window.ran || ms > 15000) setTimeout(() => done({ ran: window.ran, seen, ms }), 200); else setTimeout(look, 50); }; look(); })`);
+    } finally { page.destroy(); }
+    check('the page that converts a file lets no script inside it run and loads nothing from outside, but may look into a slide\'s own video',
+      rules.ran === 0 && rules.seen.some((d) => /^script-src/.test(d)) && rules.seen.includes('img-src') && !rules.seen.includes('media-src'), JSON.stringify(rules));
+  }
   check('the built-in converter swaps the black video still too',
     clipsBuiltin.slides === 2 && clipsBuiltin.pictures === 2 && clipsBuiltin.distinct === 2,
     `${JSON.stringify(clipsBuiltin)} — slide 1 must carry the black picture AND a different still for the clip`);
@@ -12623,7 +12663,7 @@ async function run(win, app) {
       check('updater: a saved map that matches the saved installer is kept and used, without asking the release for it',
         partsOnly(kept) && kept.log.oldMap === 0 && /kept the saved map/.test(kept.logText) && kept.mapAfter, told(kept));
       check('updater: updater.log says what the update did, from the version it started at to the one it fetched',
-        new RegExp(`-> ${newVersion.replace(/\./g, '\\.')} \\(win\\)`).test(fresh.logText) && /no saved map: the release's map will be used/.test(fresh.logText)
+        new RegExp(`-> ${newVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(win\\)`).test(fresh.logText) && /no saved map: the release's map will be used/.test(fresh.logText)
           && /Download block maps/.test(fresh.logText) && /ready to install/.test(fresh.logText), fresh.logText);
     }
 

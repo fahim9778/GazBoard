@@ -37,7 +37,7 @@ const ready = (assets) => (assets || []).filter((a) => a && a.name && a.url && a
 
 /** The table, and which kinds of computer have nothing on this release. */
 function downloadTable(release, android = null) {
-  const version = String(release.tagName || '').replace(/^v/, ''), v = version.replace(/\./g, '\\.');
+  const version = String(release.tagName || '').replace(/^v/, ''), v = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const files = ready(release.assets), rows = [], got = new Set();
   rows.push(['**Windows**, from the store', STORE_BADGE]);
   for (const d of DESKTOP) {

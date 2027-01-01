@@ -423,8 +423,8 @@ async function runTests() {
         }
       };
       walk(path.join(SRC, 'js'));
-      // android-convert.js belongs to the Android app's own converter page, never the web app
-      const NOT_WEB = new Set(['js/platform/android-convert.js']);
+      // these two belong to the Android app's and the desktop app's own converter pages, never the web app
+      const NOT_WEB = new Set(['js/platform/android-convert.js', 'js/importers/convert-page.js']);
       const unlisted = modules.filter((m) => !listed.has(m) && !NOT_WEB.has(m));
       check(`every one of the ${modules.length} modules under src/js is precached`, unlisted.length === 0,
         `not in PRECACHE_ASSETS (the offline app would fail to load them): ${unlisted.join(', ')}`);

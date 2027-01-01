@@ -98,12 +98,15 @@ function fontCss(family) {
 /** The KaTeX options GazBoard always uses: never throw, never run anything, never balloon. */
 const OPTIONS = { displayMode: true, throwOnError: false, output: 'html', strict: 'ignore', trust: false, maxSize: 40, maxExpand: 300 };
 
+/** Each one read once: "&amp;lt;" is the words "&lt;", not a "<". */
+const PLAIN = { quot: '"', '#x27': "'", amp: '&', lt: '<', gt: '>' };
+
 /** Turn LaTeX into HTML, plus what was wrong with it, if anything. */
 export async function toHtml(tex, display = true) {
   const k = await loadKatex();
   const html = k.renderToString(String(tex || ''), display ? OPTIONS : { ...OPTIONS, displayMode: false });
   const err = /class="katex-error"[^>]*title="([^"]*)"/.exec(html);
-  return { html, error: err ? err[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') : null };
+  return { html, error: err ? err[1].replace(/&(quot|#x27|amp|lt|gt);/g, (_, name) => PLAIN[name]) : null };
 }
 
 const LOCAL = '.gb-math .katex-display{margin:0!important}.gb-math .katex{text-rendering:geometricPrecision}';

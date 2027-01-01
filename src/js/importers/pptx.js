@@ -26,14 +26,19 @@ const SCHEME = {
   tx1: '#000000', tx2: '#44546a', bg1: '#ffffff', bg2: '#e7e6e6'
 };
 
+/** A colour as the file gives it: six hex digits, or nothing. It goes into a style, so nothing else may. */
+const hexOf = (v) => (/^[0-9a-f]{6}$/i.test(v || '') ? '#' + v : null);
+/** A font's name, without the characters that could end the style it is written into. */
+const fontName = (v) => String(v || '').replace(/[^\p{L}\p{M}\p{N} ._+@-]/gu, '').trim();
+
 function colorOf(node) {
   if (!node) return null;
   const srgb = nsFirst(node, 'srgbClr');
-  if (srgb) return '#' + srgb.getAttribute('val');
+  if (srgb) return hexOf(srgb.getAttribute('val'));
   const scheme = nsFirst(node, 'schemeClr');
   if (scheme) return SCHEME[scheme.getAttribute('val')] || '#333333';
   const sys = nsFirst(node, 'sysClr');
-  if (sys) return '#' + (sys.getAttribute('lastClr') || '000000');
+  if (sys) return hexOf(sys.getAttribute('lastClr'));
   return null;
 }
 
@@ -77,7 +82,7 @@ function textBodyHtml(txBody, defaultColor) {
         const ital = rPr?.getAttribute('i') === '1';
         const und = rPr?.getAttribute('u') && rPr.getAttribute('u') !== 'none';
         const col = colorOf(nsFirst(rPr, 'solidFill')) || defaultColor || '#000000';
-        const font = nsFirst(rPr, 'latin')?.getAttribute('typeface');
+        const font = fontName(nsFirst(rPr, 'latin')?.getAttribute('typeface'));
         const style = [
           size ? `font-size:${size}pt` : '',
           bold ? 'font-weight:700' : '',

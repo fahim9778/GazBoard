@@ -492,6 +492,12 @@ async function run() {
 
     // -EncodedCommand takes UTF-16LE base64, which is what carries a script
     // with quotes and newlines through two shells without any escaping at all.
+    // and the Mac one: a folder's name is only ever a name, whatever is in it. Run for real where there is a shell.
+    if (process.platform !== 'win32') {
+      const name = '/Apps/$(echo RAN)`echo RAN`/O\'Brien "x"/GazBoard.app', line = FW._scripts.macScript(name).split('\n').find((l) => l.startsWith('APP='));
+      const said = require('node:child_process').spawnSync('/bin/sh', ['-c', `${line}\nprintf %s "$APP"`], { encoding: 'utf8' });
+      check('a folder name with a command in it is not run by the Mac firewall check', said.stdout === name, JSON.stringify({ line, got: said.stdout, err: said.stderr }));
+    }
     const round = Buffer.from(FW._scripts.encode('Write-Output "hi"'), 'base64').toString('utf16le');
     check('the script survives being handed to an elevated shell', round === 'Write-Output "hi"', round);
 

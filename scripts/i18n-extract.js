@@ -60,8 +60,8 @@ function fromScript(file, found, problems) {
 }
 
 function decodeHtml(s) {
-  return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&mdash;/g, '—');
+  const plain = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", mdash: '—' };
+  return s.replace(/&(amp|lt|gt|quot|#39|mdash);/g, (_, name) => plain[name]);
 }
 
 function fromHtml(file, found) {

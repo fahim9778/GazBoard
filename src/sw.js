@@ -115,6 +115,7 @@ const PRECACHE_ASSETS = [
   './js/core/util.js',
   './js/core/version.js',
   './js/importers/pdf.js',
+  './js/importers/clean.js',
   './js/importers/pptx.js',
   './js/importers/slidemedia.js',
   './js/importers/slideanim.js',

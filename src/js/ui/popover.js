@@ -87,7 +87,7 @@ export function h(tag, attrs = {}, ...children) {
   }
   for (const c of children.flat()) {
     if (c == null || c === false) continue;
-    el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    el.append(c);                          // words go in as words, never as HTML
   }
   return el;
 }

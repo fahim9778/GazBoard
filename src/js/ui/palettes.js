@@ -128,12 +128,14 @@ export function heldPenId(settings) {
   return match ? match.id : null;
 }
 
+let penIcons = 0;                         // each icon's gradient needs a name of its own on the page
+
 /**
  * A pen drawn as a pen: barrel in its own colour, pale nib, so the row reads as
  * a tray of pens rather than a row of identical buttons.
  */
 export function penIcon(color, effect, kind = 'pen') {
-  const uid = 'g' + Math.random().toString(36).slice(2, 8);
+  const uid = 'pen' + (++penIcons);
   let fill = color;
   let defs = '';
   if (effect === 'rainbow') {

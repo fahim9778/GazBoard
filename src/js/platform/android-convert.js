@@ -1,23 +1,10 @@
 import { createAndroidAdapter } from './android-adapter.js';
 import { pptxToSlides } from '../importers/pptx.js';
+import { sanitize } from '../importers/clean.js';
 import { t } from '../i18n.js';
 
 const board = createAndroidAdapter();
 const query = new URLSearchParams(location.search);
-
-// DOCX hyperlinks and embedded HTML are document content. Keep formatting,
-// while dropping active elements and any resource outside the imported file.
-function sanitize(html) {
-  const parsed = new DOMParser().parseFromString(html, 'text/html');
-  for (const node of parsed.querySelectorAll('script, iframe, object, embed, form, input, button, link, meta, base, style')) node.remove();
-  for (const node of parsed.body.querySelectorAll('*')) {
-    for (const attr of [...node.attributes]) {
-      if (/^on/i.test(attr.name) || ['href', 'srcset', 'action', 'formaction'].includes(attr.name)
-        || (attr.name === 'src' && !/^data:image\//i.test(attr.value))) node.removeAttribute(attr.name);
-    }
-  }
-  return parsed.body.innerHTML;
-}
 
 try {
   const buffer = await board.readFile(query.get('file'));
