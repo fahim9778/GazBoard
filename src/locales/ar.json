@@ -518,6 +518,7 @@
  "Rainbow": "قوس قزح",
  "Galaxy": "مجرّة",
  "Neon": "نيون",
+ "Glitter": "لمّاع",
  "Draw ahead of the pen": "ارسم أمام القلم",
  "Off (default). On: while you write, a short guess of where the pen is going is drawn just ahead of the ink, so the line keeps up with the nib. The guess is never kept: what is saved is exactly what you wrote. Leave it off if you ever see the tip overshoot.": "معطّل افتراضيًا. عند تشغيله: أثناء الكتابة يُرسم تخمين قصير لمكان القلم التالي أمام الحبر مباشرة، فيبقى الخط ملاصقًا لرأس القلم. لا يُحفظ التخمين أبدًا: ما يُحفظ هو ما كتبته بالضبط. أوقفه إن رأيت الطرف يتجاوز القلم.",
  "Erase shapes too": "امسح الأشكال أيضًا",
@@ -1560,5 +1561,7 @@
  "Year, month and lesson plan": "السنة والشهر وخطة الدرس",
  "Quicker search": "بحث أسرع",
  "Remembers what you use most": "يتذكر أكثر ما تستخدمه",
- "You joined “{board}”. What you each wrote since last time is together on it.": "انضممت إلى “{board}”. ما كتبه كل منكما منذ المرة الماضية صار معًا عليها."
+ "You joined “{board}”. What you each wrote since last time is together on it.": "انضممت إلى “{board}”. ما كتبه كل منكما منذ المرة الماضية صار معًا عليها.",
+ "Glitter pen": "قلم لمّاع",
+ "Gold, silver and six more colours": "ذهبي وفضي وستة ألوان أخرى"
 }

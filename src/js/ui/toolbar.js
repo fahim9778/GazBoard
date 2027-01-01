@@ -3,7 +3,7 @@
 import { icon } from './icons.js';
 import { openPopover, closePopover, h, isOpen } from './popover.js';
 import {
-  PEN_COLORS, PEN_EFFECTS, NEON_COLORS, HIGHLIGHTER_COLORS, NOTE_COLORS, TEXT_COLORS,
+  PEN_COLORS, PEN_EFFECTS, NEON_COLORS, GLITTER_COLORS, HIGHLIGHTER_COLORS, NOTE_COLORS, TEXT_COLORS,
   SHAPE_STROKES, SHAPE_FILLS, SHAPES, SHAPE_LABELS, shapeIcon,
   PENS, penList, penById, rememberPen, heldPenId, penIcon, FONTS, PENCIL_GRAPHITE
 } from './palettes.js';
@@ -646,6 +646,10 @@ function emojiPicker(app) {
   return body;
 }
 
+/** Inks with colours of their own to choose from. Each keeps its effect when one is picked. */
+const OWN_COLOURS = { pencil: [PENCIL_GRAPHITE, ...PEN_COLORS], neon: NEON_COLORS, glitter: GLITTER_COLORS };
+const KEEPS_COLOUR = new Set(Object.keys(OWN_COLOURS));
+
 /**
  * Give the pen in your hand a new ink - what picking a colour in the pen's
  * popover does.
@@ -658,8 +662,8 @@ function emojiPicker(app) {
  */
 export function pickPenInk(app, c) {
   const s = app.settings;
-  // a pencil given a new colour is a coloured pencil, still a pencil; a neon pen stays neon
-  const effect = s.penEffect === 'pencil' || s.penEffect === 'neon' ? s.penEffect : 'none';
+  // a pencil given a new colour is a coloured pencil, still a pencil; neon stays neon and glitter glitter
+  const effect = KEEPS_COLOUR.has(s.penEffect) ? s.penEffect : 'none';
   s.penColor = c; s.penEffect = effect;
   const held = heldPenId(s);
   if (held) rememberPen(s, held, { color: c, effect });
@@ -672,17 +676,17 @@ export function openToolPopover(app, anchor, tool) {
   let body;
 
   if (tool === 'pen') {
-    const effects = h('div', { class: 'row' },
+    const effects = h('div', { class: 'row pen-effects', style: 'flex-wrap:wrap;row-gap:8px' },       // six of them: two rows on a phone
       ...PEN_EFFECTS.map((e) => {
         const b = h('button', { class: 'btn' + (s.penEffect === e.id ? ' primary' : '') }, e.label);
         b.style.padding = '4px 10px';
         b.style.fontSize = '12.5px';
         b.addEventListener('click', () => {
           markActive(effects, b, 'primary');
-          const crossing = (s.penEffect === 'pencil') !== (e.id === 'pencil') || (s.penEffect === 'neon') !== (e.id === 'neon');
+          const crossing = s.penEffect !== e.id && (OWN_COLOURS[s.penEffect] || OWN_COLOURS[e.id]);
           s.penEffect = e.id;
-          // turning a pen neon with plain black in it would glow black: it lights up purple instead
-          if (e.id === 'neon' && !NEON_COLORS.includes(s.penColor) && /^#(201f1e|201f1f|4b4a48)$/i.test(s.penColor || '#201f1e')) s.penColor = NEON_COLORS[0];
+          // black does not glow and does not glitter: a black pen made neon lights up purple, and made glitter it is gold
+          if ((e.id === 'neon' || e.id === 'glitter') && !OWN_COLOURS[e.id].includes(s.penColor) && /^#(201f1e|201f1f|4b4a48)$/i.test(s.penColor || '#201f1e')) s.penColor = OWN_COLOURS[e.id][0];
           const held = heldPenId(s);
           if (held) rememberPen(s, held, { color: s.penColor, effect: e.id });
           app.saveSettings();
@@ -728,8 +732,8 @@ export function openToolPopover(app, anchor, tool) {
     body = h('div', {},
       h('h4', {}, t('Ink colour')),
       // a pencil offers its own graphite first, so a coloured pencil can always go back to plain lead
-      swatchRow(s.penEffect === 'pencil' ? [PENCIL_GRAPHITE, ...PEN_COLORS] : s.penEffect === 'neon' ? NEON_COLORS : PEN_COLORS,
-        s.penEffect === 'none' || s.penEffect === 'pencil' || s.penEffect === 'neon' ? s.penColor : null, (c) => {
+      swatchRow(OWN_COLOURS[s.penEffect] || PEN_COLORS,
+        s.penEffect === 'none' || KEEPS_COLOUR.has(s.penEffect) ? s.penColor : null, (c) => {
         pickInk(c); closePopover();
       }, [customInk]),
       h('div', { class: 'row', style: 'margin-top:12px' }, h('label', {}, t('Effect'))),

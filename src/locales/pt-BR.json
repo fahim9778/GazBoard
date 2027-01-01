@@ -518,6 +518,7 @@
  "Rainbow": "Arco-íris",
  "Galaxy": "Galáxia",
  "Neon": "Neon",
+ "Glitter": "Glitter",
  "Draw ahead of the pen": "Desenhar à frente da caneta",
  "Off (default). On: while you write, a short guess of where the pen is going is drawn just ahead of the ink, so the line keeps up with the nib. The guess is never kept: what is saved is exactly what you wrote. Leave it off if you ever see the tip overshoot.": "Desligado por padrão. Ligado: enquanto você escreve, um breve palpite de para onde a caneta vai é desenhado logo à frente da tinta, para a linha acompanhar a ponta. O palpite nunca é guardado: o que é salvo é exatamente o que você escreveu. Desligue se notar a ponta passando do lugar.",
  "Erase shapes too": "Apagar formas também",
@@ -1560,5 +1561,7 @@
  "Year, month and lesson plan": "Ano, mês e plano de aula",
  "Quicker search": "Busca mais rápida",
  "Remembers what you use most": "Lembra o que você mais usa",
- "You joined “{board}”. What you each wrote since last time is together on it.": "Você entrou em “{board}”. O que cada um escreveu desde a última vez agora está junto nele."
+ "You joined “{board}”. What you each wrote since last time is together on it.": "Você entrou em “{board}”. O que cada um escreveu desde a última vez agora está junto nele.",
+ "Glitter pen": "Caneta glitter",
+ "Gold, silver and six more colours": "Ouro, prata e mais seis cores"
 }

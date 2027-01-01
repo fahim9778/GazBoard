@@ -107,6 +107,7 @@ const PRECACHE_ASSETS = [
   './js/core/render.js',
   './js/core/richtext.js',
   './js/core/store.js',
+  './js/core/glitter.js',
   './js/core/gentle.js',
   './js/core/surface.js',
   './js/core/tools.js',

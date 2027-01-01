@@ -22,7 +22,7 @@ import { uid, debounce, clamp, unionBox } from './core/util.js';
 const plainBoardId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 import { pageRects, stripBounds, pageIndexForBox, nearestPageIndex, offsetIntoRect, PAGE_GAP, todayStamp } from './core/pages.js';
 import { isNewer } from './core/version.js';
-import { emojiAspect, forgetEmojiMetrics, setDarkBoard, setPageColor } from './core/render.js';
+import { emojiAspect, forgetEmojiMetrics, setDarkBoard, setPageColor, inkPaint } from './core/render.js';
 import { objectRuns, runsToHtml, htmlToRuns, normalizeRuns, AUTO_INK } from './core/richtext.js';
 import { folderOf, folderPath, folderList, createFolder, renameFolder, moveBoard, catalogueOf, mergeCatalogue } from './core/folders.js';
 import * as Recent from './core/recent.js';
@@ -45,6 +45,7 @@ import { Finder, Tips } from './ui/finder.js';
 import { NewYear } from './ui/newyear.js';
 import { WriteTogether } from './ui/live.js';
 import { News } from './ui/news.js';
+import { warmGlitter } from './core/glitter.js';
 import { withoutWriters } from './live/who.js';
 import { VoiceNotes } from './ui/voice.js';
 import { showContextMenu, updateSelectionBar } from './ui/contextmenu.js';
@@ -3647,6 +3648,7 @@ class App {
 
   /* ---------------- UI sync ---------------- */
   syncUI() {
+    if (this.settings.penEffect === 'glitter') warmGlitter(inkPaint(this.settings.penColor), this.surface.cam.z * (this.surface.dpr || 1));
     // the toolbar's pen colours follow the page as the board does
     setPageColor(this.store.doc.background && this.store.doc.background.color);
     setCurrentBoard(this.store.doc.id, this.store.doc.name);

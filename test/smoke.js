@@ -774,6 +774,122 @@ async function run(win, app) {
     setFind.keptAfterRedraw === 'wheel' && setFind.wheelAfterRedraw === true && setFind.freshEmpty === '',
     `after redraw the box holds ${JSON.stringify(setFind.keptAfterRedraw)} (wanted "wheel"), wheel row only: ${setFind.wheelAfterRedraw}; reopened box ${JSON.stringify(setFind.freshEmpty)} (wanted empty)`);
 
+  /* ---- the glitter pen: metal flakes and a glint here and there ---- */
+  const glit = await js(`
+    const a = window.app, r = {}, s = a.settings;
+    const R = await import('app://board/js/core/render.js'), G = await import('app://board/js/core/glitter.js');
+    const { boundsOf } = await import('app://board/js/core/store.js'), { buildSvg } = await import('app://board/js/export.js');
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const pts = (n = 120, dx = 0) => Array.from({ length: n }, (_, i) => ({ x: 20 + dx + i * 4, y: 60, p: .5 }));
+    const line = (over) => { const points = over && over.points || pts(); return { id: 'gl1', type: 'stroke', tool: 'pen', color: '#e3a81a', width: 12, effect: 'glitter', opacity: 1, rotation: 0, bbox: { x: points[0].x, y: 60, w: points[points.length - 1].x - points[0].x, h: 0 }, ...over, points }; };
+    const paint = (o, dark = false, z = 1) => {
+      const was = R.isDarkBoard(); R.setDarkBoard(dark);
+      const c = document.createElement('canvas'); c.width = 540; c.height = 120; const x = c.getContext('2d', { willReadFrequently: true });
+      x.fillStyle = dark ? '#1f1e1d' : '#ffffff'; x.fillRect(0, 0, 540, 120); x.scale(z, z); R.drawObject(x, o); R.setDarkBoard(was);
+      return x.getImageData(0, 0, 540, 120);
+    };
+    const look = (o, dark) => { const d = paint(o, dark).data, shades = new Set(); let light = 0, deep = 0, n = 0, sum = [0, 0, 0];
+      for (let y = 57; y < 63; y++) for (let x = 30; x < 480; x++) { const i = (y * 540 + x) * 4, v = d[i] + d[i + 1] + d[i + 2]; n++; sum = sum.map((q, k) => q + d[i + k]); shades.add([d[i] >> 4, d[i + 1] >> 4, d[i + 2] >> 4].join()); if (v > 640) light++; if (v < 300) deep++; }
+      return { shades: shades.size, light: +(light / n).toFixed(3), deep: +(deep / n).toFixed(3), mean: sum.map((q) => Math.round(q / n)) }; };
+    r.white = look(line(), false); r.dark = look(line(), true); r.plain = look(line({ effect: 'none' }), false).shades;
+    const same = (p, q) => p.data.every((v, i) => v === q.data[i]);
+    r.again = same(paint(line()), paint(line()));
+    // no seam where the tile repeats: the columns either side of it are no more unlike than any two neighbours
+    { const k = 2, n = G.CELL * k, c = document.createElement('canvas'); c.width = n * 2; c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); const T = G.glitterTile('#e3a81a', k); x.drawImage(T, 0, 0); x.drawImage(T, n, 0); const d = x.getImageData(0, 0, n * 2, n).data;
+      const step = (col) => { let t = 0; for (let y = 0; y < n; y++) for (let q = 0; q < 3; q++) t += Math.abs(d[(y * n * 2 + col) * 4 + q] - d[(y * n * 2 + col - 1) * 4 + q]); return t / n; };
+      let usual = 0; for (let i = 20; i < 120; i++) usual += step(i) / 100; r.seam = [Math.round(step(n)), Math.round(usual)]; }
+    // glints stay put while the line grows and move with it when it is moved, and never leave the box
+    const some = G.glintsOf(pts(60), 12), more = G.glintsOf(pts(120), 12), moved = G.glintsOf(pts(120, 500), 12);
+    r.grow = [some.length, some.every((g, i) => g.every((v, k) => Math.abs(v - more[i][k]) < 1e-6)), moved.every((g, i) => Math.abs(g[0] - 500 - more[i][0]) < 1e-6)];
+    r.outside = []; for (const w of [2, 4, 7, 12, 20]) { const o = line({ width: w, points: Array.from({ length: 300 }, (_, i) => ({ x: 200 + Math.cos(i / 20) * i * .6, y: 200 + Math.sin(i / 20) * i * .6, p: .5 })) }); const xs = o.points.map((p) => p.x), ys = o.points.map((p) => p.y); o.bbox = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; const b = boundsOf(o); for (const [x, y, z] of G.glintsOf(o.points, w)) if (x - z < b.x || y - z < b.y || x + z > b.x + b.w || y + z > b.y + b.h) r.outside.push([w, x, y, z]); }
+    r.ruled = G.glintsOf([{ x: 0, y: 0 }, { x: 900, y: 0 }], 4).length; r.dot = [G.glintsOf([{ x: 1, y: 1 }], 4).length, G.glintsOf([{ x: 1, y: 1 }, { x: 1, y: 1 }], 4).length];
+    // an effect from some later GazBoard is written in its own colour
+    { const d = paint(line({ effect: 'holographic' })).data, i = (60 * 540 + 200) * 4; r.unknown = [...d.slice(i, i + 3)].join(); }
+    // ready before the first line is drawn
+    const { openToolPopover, pickPenInk } = await import('app://board/js/ui/toolbar.js'), { closePopover } = await import('app://board/js/ui/popover.js');
+    const keep = { c: s.penColor, e: s.penEffect, pens: structuredClone(s.pens || {}), active: s.activePen, shape: s.inkToShape };
+    a.newBoard(true); a.setTool('pen'); s.activePen = 'black'; s.penColor = '#201f1e'; s.penEffect = 'none'; a.syncUI();
+    openToolPopover(a, document.querySelector('.pen[data-pen="black"]'), 'pen');
+    [...document.querySelectorAll('.pop .btn')].find((b) => b.textContent.trim() === 'Glitter')?.click();
+    r.menu = [s.penColor, s.penEffect]; const pop = document.querySelector('.pop')?.getBoundingClientRect(); r.fits = !!pop && pop.left >= 0 && pop.right <= innerWidth && [...document.querySelectorAll('.pop .btn')].every((b) => b.getBoundingClientRect().right <= pop.right);
+    { const el = document.querySelector('.pop'); el.style.width = el.style.maxWidth = '312px'; const edge = el.getBoundingClientRect().right; r.phone = [...el.querySelectorAll('.pen-effects .btn')].map((b) => Math.round(edge - b.getBoundingClientRect().right)); }
+    pickPenInk(a, '#123456'); r.picked = [s.penColor, s.penEffect]; closePopover();
+    // picked up: the flakes are being made in the background, however slow the computer. Joins that work, and looks at how it was done
+    await G.warmGlitter('#123456'); r.warmWork = { pieces: G.warmed.pieces, longest: +G.warmed.longest.toFixed(1), total: +G.warmed.total.toFixed(1) };
+    { const t = performance.now(); const T = [2, 4, 8].map((k) => G.glitterTile('#123456', k)); r.warm = +(performance.now() - t).toFixed(2); r.ready = T.every((c, i) => c && c === G.glitterTile('#123456', [2, 4, 8][i])); }
+    // made in pieces or in one go, it is the same tile (the two colours are one step apart, so a few steps of difference; a flake missing would be dozens)
+    { await G.warmGlitter('#654321'); const px = (c) => c.getContext('2d').getImageData(0, 0, 256, 256).data, p = px(G.glitterTile('#654321', 2)), q = px(G.glitterTile('#654322', 2)); let off = 0; for (let i = 0; i < p.length; i++) off = Math.max(off, Math.abs(p[i] - q[i])); r.sameTile = off; }
+    // drawn with "Straighten shapes" on, a circle stays ink
+    s.inkToShape = true; a.surface.cam.z = 1; a.surface.cam.x = 0; a.surface.cam.y = 0;
+    const box = a.surface.canvas.getBoundingClientRect(), it = a.interaction; it.action = null; it.pointers.clear();
+    const at = (i, b) => ({ pointerId: 7, pointerType: 'mouse', button: 0, buttons: b, pressure: b ? .5 : 0, clientX: box.left + 300 + Math.cos(i / 64 * Math.PI * 2) * 80, clientY: box.top + 300 + Math.sin(i / 64 * Math.PI * 2) * 80, shiftKey: false, altKey: false });
+    it.onDown(at(0, 1)); for (let i = 1; i <= 64; i++) it.onMove(at(i, 1)); it.onUp(at(64, 0));
+    r.drawn = a.store.objects.map((q) => q.type + ':' + (q.effect || q.kind)).join();
+    a.store.add(line()); a.store.add(line({ id: 'gl2' }));
+    const svg = buildSvg(a, { x: 0, y: 0, w: 600, h: 500 }); r.svg = [(svg.match(/<pattern id="gbglitter/g) || []).length, (svg.match(/stroke="url\\(#gbglitter/g) || []).length, !new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('parsererror')];
+    await a.persist({ force: true }); const file = await window.board.boards.load(a.store.doc.id); r.kept = file.objects.filter((o) => o.effect === 'glitter').length;
+    a.store.clear(); s.penColor = keep.c; s.penEffect = keep.e; s.pens = keep.pens; s.activePen = keep.active; s.inkToShape = keep.shape; a.saveSettings(); a.syncUI(); a.setTool('pen');
+    return r;
+  `);
+  const glitHas = JSON.stringify(glit);
+  check('glitter: many shades of its own colour, with bright flakes and deep ones, on white and on dark',
+    [glit.white, glit.dark].every((g) => g.shades > 40 && g.light > 0.01 && g.deep > 0.01 && g.mean[0] > g.mean[1] + 20 && g.mean[1] > g.mean[2] + 40) && glit.plain < 5, glitHas);
+  check('glitter: the same line always looks the same, and the flakes have no seam', glit.again === true && glit.seam[0] < glit.seam[1] * 2, glitHas);
+  check('glitter: glints stay where they are as the line grows, and go along when it is moved', glit.grow[0] > 1 && glit.grow[1] && glit.grow[2], glitHas);
+  check('glitter: nothing is painted outside the line\'s box; ruled lines glint too, and a dot does no harm', glit.outside.length === 0 && glit.ruled > 5 && glit.dot.join() === '0,0', glitHas);
+  check('an ink this GazBoard does not know is written in its plain colour', glit.unknown === '227,168,26', glitHas);
+  check('glitter: in the pen menu, and it fits; a black pen turns gold; a colour picked stays glitter',
+    glit.menu.join() === '#e3a81a,glitter' && glit.picked.join() === '#123456,glitter' && glit.fits && glit.phone.length === 6 && glit.phone.every((n) => n >= 8), glitHas);
+  check('glitter: the flakes are made while the pen is picked up, a little at a time, and are then simply there',
+    glit.ready && glit.warmWork.pieces >= 3 && glit.warmWork.longest < glit.warmWork.total * 0.7 && glit.warm < Math.max(5, glit.warmWork.total / 4) && glit.sameTile <= 8, glitHas);
+  check('glitter: a circle stays ink with "Straighten shapes" on, and is saved as glitter', glit.drawn === 'stroke:glitter' && glit.kept === 3, glitHas);
+  check('glitter: an SVG carries the flakes once per colour, and the glints', glit.svg[0] === 2 && glit.svg[1] === 3 && glit.svg[2], glitHas);
+
+  /* ---- a dark page: what was written on it can be read everywhere it goes ---- */
+  const dk = await js(`
+    const a = window.app, r = {}, s = a.settings, theme = s.theme;
+    const E = await import('app://board/js/export.js'), R = await import('app://board/js/core/render.js'), T = await import('app://board/js/ui/thumb.js');
+    const { replayPlan, replayBox, ReplayRenderer } = await import('app://board/js/replay.js');
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const line = (id, y, over) => ({ id, type: 'stroke', tool: 'pen', color: '#201f1e', width: 20, effect: 'none', rotation: 0, points: Array.from({ length: 30 }, (_, i) => ({ x: i * 10, y, p: .5 })), bbox: { x: 0, y, w: 290, h: 0 }, ...over });
+    const make = (page) => { a.newBoard(true); a.store.setBackground({ color: page, pattern: 'none' });
+      a.store.add(line('ink', 20)); a.store.add(line('red', 60, { color: '#e81123' })); a.store.add(line('hand', 100, { color: '#201f1f' })); a.store.add(line('lead', 140, { color: '#4b4a48', effect: 'pencil' }));
+      a.store.add({ id: 'box', type: 'shape', kind: 'rect', x: 0, y: 180, w: 290, h: 40, rotation: 0, stroke: '#201f1e', fill: 'none', lineWidth: 12 });
+      a.store.add({ id: 'arr', type: 'connector', a: { x: 0, y: 260 }, b: { x: 290, y: 260 }, x: 0, y: 260, w: 290, h: 0, route: 'straight', stroke: '#201f1e', lineWidth: 12, heads: 'none', rotation: 0 });
+      a.store.add({ id: 'backed', type: 'text', x: 0, y: 300, w: 290, h: 40, text: '████████', fontSize: 30, color: '#201f1e', background: '#fff4a8', align: 'left', valign: 'top', rotation: 0, font: 'ui' });
+      a.store.add({ id: 'words', type: 'text', x: 0, y: 360, w: 290, h: 40, text: '████████', fontSize: 30, color: '#201f1e', align: 'left', valign: 'top', rotation: 0, font: 'ui' }); };
+    const spots = { ink: [150, 20], red: [150, 60], hand: [150, 100], box: [150, 180], arr: [150, 260], backed: [60, 320], words: [60, 380] };
+    const lum = (d, w, x, y) => { let n = 0, t = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const q = (Math.round(y + j) * w + Math.round(x + i)) * 4; t += .2126 * d[q] + .7152 * d[q + 1] + .0722 * d[q + 2]; n++; } return Math.round(t / n); };
+    const read = (c, at) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return Object.fromEntries(Object.entries(spots).map(([k, [x, y]]) => [k, lum(d, c.width, ...at(x, y))])); };
+    const box = { x: -40, y: -20, w: 380, h: 440 }, by = (x, y) => [x - box.x, y - box.y];
+    const fromUrl = async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); return c; };
+    const everywhere = async (page) => { const o = {}; make(page); await wait(80);
+      o.picture = read(a.surface.renderTo(box, 1, true), by); o.clear = read(a.surface.renderTo(box, 1, false), by);
+      const svg = E.buildSvg(a, box); o.svg = read(await fromUrl('data:image/svg+xml;utf8,' + encodeURIComponent(svg)), by);
+      let html = ''; await E.exportPdf(a, { paper: 'a4', orientation: 'portrait', margin: 'narrow', mode: 'fit', quality: 1, filePath: 'x.pdf', printer: async (p) => { html = p.html; return { ok: false, error: 'only looking' }; } });
+      const pc = await fromUrl(/src="(data:image[^"]+)"/.exec(html)[1]), pb = E.exportBoundsForTest(a), pad = 20; // exportPdf takes 40 round the work, exportBoundsForTest 60
+      const k = pc.width / (pb.w - pad * 2); o.pdf = read(pc, (x, y) => [(x - pb.x - pad) * k, (y - pb.y - pad) * k]);
+      const plan = replayPlan(a.store.objects), rb = replayBox(a.store.objects, []), RR = new ReplayRenderer(plan, { background: a.store.doc.background, pages: [] }, rb, 760, 880), cv = document.createElement('canvas'); cv.width = 760; cv.height = 880; RR.advanceTo(1e12); RR.present(cv.getContext('2d'), 1e12); o.replay = read(cv, (x, y) => [x * RR.k + RR.ox, y * RR.k + RR.oy]);
+      const th = await fromUrl(T.boardPicture([line('ink', 20, { width: 60 })], a.store.doc.background)); { const d = th.getContext('2d').getImageData(0, 0, th.width, th.height).data; o.thumb = lum(d, th.width, th.width / 2, th.height / 2); }
+      a.command('fit'); await wait(120); const c = a.surface, q = c.cam.toScreen(150, 20); const shot = c.canvas.getContext('2d'), dpr = c.canvas.width / c.width; c.invalidate(); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); const px = shot.getImageData(Math.round(q.x * dpr), Math.round(q.y * dpr), 1, 1).data; o.screen = Math.round(.2126 * px[0] + .7152 * px[1] + .0722 * px[2]);
+      return o; };
+    for (const th of ['dark', 'light']) { s.theme = th; a.applyTheme(); r[th] = await everywhere('#2b2b2b'); r[th + 'White'] = await everywhere('#ffffff'); }
+    s.theme = 'light'; a.applyTheme(); r.rule = ['#2b2b2b', '#1f4d3a', '#000080', '#0078d4', '#fdf6e3', '#8a8886', 'nonsense'].map((c) => R.hidesBlack(c));
+    // the file itself still says black: only the painting changed
+    make('#2b2b2b'); r.file = a.store.toJSON().objects.find((o) => o.id === 'ink').color;
+    s.theme = theme; a.applyTheme(); a.newBoard(true); document.getElementById('toasts').innerHTML = '';
+    return r;
+  `);
+  const dkHas = JSON.stringify(dk), ways = ['picture', 'svg', 'pdf', 'replay'];
+  check('on a dark page, black ink, boxes, arrows and words are light in a picture, an SVG, a PDF and a replay, in either theme',
+    ['dark', 'light'].every((t) => ways.every((w) => ['ink', 'box', 'arr', 'words'].every((k) => dk[t][w][k] > 200)) && dk[t].screen > 200 && dk[t].thumb > 200), dkHas);
+  check('on a dark page, colours somebody chose stay as chosen, and words on a backing of their own stay dark',
+    ['dark', 'light'].every((t) => ways.every((w) => dk[t][w].hand < 60 && dk[t][w].red > 50 && dk[t][w].red < 90) && ['picture', 'pdf', 'replay'].every((w) => dk[t][w].backed < 60)), dkHas);
+  check('on white paper nothing changes: black is black in every export, in either theme',
+    ['darkWhite', 'lightWhite'].every((t) => ways.every((w) => ['ink', 'box', 'arr', 'words', 'backed'].every((k) => dk[t][w][k] < 60)) && dk[t].thumb < 60) && dk.lightWhite.screen < 60 && dk.darkWhite.screen > 200, dkHas);
+  check('a picture without a background keeps black ink, as it may be put on any page', dk.dark.clear.ink < 60 && dk.light.clear.ink < 60, dkHas);
+  check('only pages black cannot be read on count as dark, and the board file still says black', dk.rule.join() === 'true,true,true,false,false,false,false' && dk.file === '#201f1e', dkHas);
+
   /* ---- the neon pen: a glowing line, on dark pages and light ---- */
   const neon = await js(`
     const a = window.app, r = {};
@@ -24526,6 +24642,11 @@ module.exports.run = async (win, app) => {
     await N.open(); r.opened = !!card(); card().querySelector('[data-news=planner]').click(); await wait(300); r.row = [!!card(), a.panels.open]; a.panels.close();
     r.long = (await import('app://board/js/ui/news.js')).newsList(a).filter((x) => x.title.split(' ').length > 3 || x.text.split(' ').length > 7).map((x) => x.id);
     delete a.appInfo; a.settings.newsSeen = ''; a.saveSettings(); a.setTool('select'); a.newBoard(true); return r; `));
+  const glitNews = await js(`
+    const a = window.app, { newsList } = await import('app://board/js/ui/news.js'), { closePopover } = await import('app://board/js/ui/popover.js');
+    closePopover(); a.setTool('select'); const line = newsList(a).find((x) => x.id === 'glitter'); line.run(); await new Promise((r) => setTimeout(r, 80));
+    const r = { first: newsList(a)[0].id, tool: a.tool, buttons: [...document.querySelectorAll('.pop .pen-effects .btn')].map((b) => b.textContent.trim()) }; closePopover(); a.setTool('select'); return r;`);
+  check('the glitter line of the card opens the pen menu, where Glitter is', glitNews.first === 'glitter' && glitNews.tool === 'pen' && glitNews.buttons.includes('Glitter'), JSON.stringify(glitNews));
   check('after an update a small card says what is new, a few words a line, and fits', news.shown && news.lines.length === 4 && news.lines[0][0] === 'duoWrite' && /New in GazBoard 8\.0/.test(news.head) && news.fits && news.long.length === 0, JSON.stringify([news.quiet, news.shown, news.lines, news.head, news.fits, news.long]));
   check('it comes once, not to somebody new, and not for a small fix', news.newPerson[0] === false && news.newPerson[1] === false && news.newPerson[2] === '8.0.0' && news.again[0] === false && JSON.stringify(news.small) === '[false,"8.0.1",false]', JSON.stringify([news.newPerson, news.again, news.small]));
   check('it tells each person only what came since their last version', JSON.stringify(news.from72) === '["duo","calc"]' && JSON.stringify(news.from71) === '["duo","calc","hold","templates"]', JSON.stringify([news.from72, news.from71]));

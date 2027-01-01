@@ -7,7 +7,7 @@ import { pageRects } from './core/pages.js';
 import { wrapText, boxesIntersect } from './core/util.js';
 import { objectRuns, layoutRich, effective, needsRich, chipColours, chipPad } from './core/richtext.js';
 import { layoutPages, PAPER } from './ui/pdfdialog.js';
-import { FONT, faceOf, CURTAIN_COLOR, drawBoardLink, drawVoice, linkRectsOf, getImage, setDarkBoard, isDarkBoard, pencilDarkness, pencilWidth, isLineArt } from './core/render.js';
+import { onPage, hidesBlack, inkPaint, FONT, faceOf, CURTAIN_COLOR, drawBoardLink, drawVoice, linkRectsOf, getImage, setDarkBoard, isDarkBoard, pencilDarkness, pencilWidth, isLineArt } from './core/render.js';
 import { refLabel, refMissing, lookupBoard } from './core/boardrefs.js';
 import { Store } from './core/store.js';
 import { useConnectorStore } from './core/connectors.js';
@@ -16,6 +16,7 @@ import { t } from './i18n.js';
 import { withPdfs } from './sharppdf.js';
 import { mathEntry, mathPng, hasMaths, inlineFit } from './core/maths.js';
 import { connectorSvg } from './core/connectors.js';
+import { glitterTile, glintsOf, CELL } from './core/glitter.js';
 
 /**
  * What a bitmap or vector export covers.
@@ -54,7 +55,7 @@ export async function exportPng(app, { scale = 2, transparent = false, selection
   // the ruling prints with the page; a selection is a cut-out and comes without it
   const canvas = app.surface.renderTo(box, s, !transparent, !transparent && !(selectionOnly && app.surface.selection.size));
   // the line is sized like small writing on the board itself, so it reads at any export size
-  stampCanvas(canvas, Math.max(10, 13 * s), Math.max(8, 12 * s));
+  stampCanvas(canvas, Math.max(10, 13 * s), Math.max(8, 12 * s), transparent ? null : app.store.doc.background.color);
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
   const buf = await blob.arrayBuffer();
 
@@ -97,7 +98,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  *  to where the app comes from; a PNG is a flat picture and cannot be.
  * ------------------------------------------------------------------ */
 export const MADE_WITH = { lead: 'Made with ', name: 'GazBoard', url: 'https://github.com/fahim9778/GazBoard' };
-const STAMP_INK = 'rgba(96,94,92,0.72)';
+const stampInk = (page) => (hidesBlack(page) ? 'rgba(200,198,196,0.72)' : 'rgba(96,94,92,0.72)');
 const stampFont = (size) => `${size}px ${faceOf('ui')}`;
 
 /**
@@ -105,7 +106,7 @@ const stampFont = (size) => `${size}px ${faceOf('ui')}`;
  * pixels in from the bottom-right corner.
  * @returns the word GazBoard's box, as fractions of the canvas, for its link
  */
-function stampCanvas(canvas, size, pad) {
+function stampCanvas(canvas, size, pad, page) {
   const ctx = canvas.getContext('2d');
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -114,7 +115,7 @@ function stampCanvas(canvas, size, pad) {
   ctx.font = stampFont(size);
   const lead = ctx.measureText(MADE_WITH.lead).width;
   const right = canvas.width - pad, base = canvas.height - pad;
-  ctx.fillStyle = STAMP_INK;
+  ctx.fillStyle = stampInk(page);
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(MADE_WITH.lead, right - bold - lead, base);
   ctx.font = '600 ' + stampFont(size);
@@ -125,13 +126,13 @@ function stampCanvas(canvas, size, pad) {
 }
 
 /** The same line as SVG, bottom-right of `box`, with GazBoard a link. */
-function stampSvg(box, size = 13) {
+function stampSvg(box, page, size = 13) {
   const meas = document.createElement('canvas').getContext('2d');
   meas.font = '600 ' + stampFont(size);
   const bold = meas.measureText(MADE_WITH.name).width;
   const pad = size, right = box.x + box.w - pad, base = box.y + box.h - pad;
   const family = esc(faceOf('ui')).replace(/"/g, "'");
-  return `<g class="made-with" font-family="${family}" font-size="${size}" fill="#605e5c" fill-opacity="0.72">` +
+  return `<g class="made-with" font-family="${family}" font-size="${size}" fill="${hidesBlack(page) ? '#c8c6c4' : '#605e5c'}" fill-opacity="0.72">` +
     `<text x="${(right - bold).toFixed(1)}" y="${base.toFixed(1)}" text-anchor="end">${esc(MADE_WITH.lead.trim())}&#160;</text>` +
     `<a href="${MADE_WITH.url}" xlink:href="${MADE_WITH.url}" target="_blank"><title>${MADE_WITH.url}</title>` +
     `<text x="${right.toFixed(1)}" y="${base.toFixed(1)}" text-anchor="end" font-weight="600">${MADE_WITH.name}</text></a></g>`;
@@ -150,8 +151,8 @@ export function buildSvg(app, box, others = []) {
     const parts = [];
     parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${box.w}" height="${box.h}" viewBox="${box.x} ${box.y} ${box.w} ${box.h}">`);
     parts.push(`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${doc.background.color || '#fff'}"/>`);
-    parts.push(...svgObjects(app.store.objects, meas));
-    parts.push(stampSvg(box));
+    parts.push(...svgObjects(app.store.objects, meas, doc.background.color));
+    parts.push(stampSvg(box, doc.background.color));
     parts.push('</svg>');
     return parts.join('\n');
   }
@@ -200,9 +201,9 @@ export function buildSvg(app, box, others = []) {
   for (const v of views) parts.push(`<view id="gb-${esc(v.id)}" viewBox="${v.box.x} ${v.box.y} ${v.box.w} ${v.box.h}"/>`);
   parts.push(`<g id="board-${esc(doc.id)}">`);
   parts.push(`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${doc.background.color || '#fff'}"/>`);
-  parts.push(...svgObjects(app.store.objects, meas));
+  parts.push(...svgObjects(app.store.objects, meas, doc.background.color));
   parts.push(...links(app.store.objects));
-  parts.push(stampSvg(box));
+  parts.push(stampSvg(box, doc.background.color));
   parts.push('</g>');
   for (const { src, bb, dx, dy, top } of placed) {
     parts.push(`<text x="${box.x}" y="${top + 46}" font-family="${family}" font-size="34" font-weight="600" fill="#201f1e">${esc(src.name || t('Untitled board'))}</text>`);
@@ -211,10 +212,10 @@ export function buildSvg(app, box, others = []) {
     parts.push(`<rect x="${bb.x}" y="${bb.y}" width="${bb.w}" height="${bb.h}" fill="${src.store.doc.background.color || '#fff'}"/>`);
     useConnectorStore(src.store);
     try {
-      parts.push(...svgObjects(src.store.objects, meas));
+      parts.push(...svgObjects(src.store.objects, meas, src.store.doc.background.color));
       parts.push(...links(src.store.objects));
     } finally { useConnectorStore(app.store); }
-    parts.push(stampSvg(bb));
+    parts.push(stampSvg(bb, src.store.doc.background.color));
     parts.push('</g>');
   }
   parts.push('</svg>');
@@ -223,9 +224,27 @@ export function buildSvg(app, box, others = []) {
 
 let neonSeq = 0;
 
-/** Every object of a board, as SVG elements. */
-function svgObjects(objects, meas) {
-  const parts = [];
+/** The object with its default ink as it is painted on this page. Only what lies straight on the page: a note, a table or a filled shape has paper of its own. */
+function asPainted(o) {
+  const ink = (c) => inkPaint(c);
+  const words = (q) => (Array.isArray(q.runs) ? { runs: q.runs.map((r) => (r && r.c ? { ...r, c: ink(r.c) } : r)) } : {});
+  switch (o && o.type) {
+    case 'stroke': case 'math': return { ...o, color: ink(o.color) };
+    case 'connector': return { ...o, stroke: ink(o.stroke) };
+    case 'text': return o.background && o.background !== 'none' ? o : { ...o, color: ink(o.color), ...words(o) };
+    case 'shape': return { ...o, ...(o.stroke && o.stroke !== 'none' ? { stroke: ink(o.stroke) } : {}), ...(o.fill && o.fill !== 'none' ? {} : { textColor: ink(o.textColor), ...words(o) }) };
+    default: return o;
+  }
+}
+
+/** Every object of a board whose page is this colour, as SVG elements. */
+function svgObjects(objects, meas, page) {
+  const wasDark = isDarkBoard();
+  setDarkBoard(false);
+  try { return onPage(page, () => svgObjectsOn(objects.map(asPainted), meas)); } finally { setDarkBoard(wasDark); }
+}
+function svgObjectsOn(objects, meas) {
+  const parts = [], flakes = new Map();
   for (const o of objects) {
     if (o.hidden) continue;       // written on a cover that has been lifted
     const b = worldBounds(o);
@@ -236,6 +255,25 @@ function svgObjects(objects, meas) {
       // a pencil line goes out as soft graphite: its width and darkness, without the grain an SVG cannot carry
       const pencil = !hl && o.effect === 'pencil';
       const op = hl ? (o.opacity ?? 0.38) : pencil ? +pencilDarkness(o).toFixed(2) : null;
+      if (!hl && o.effect === 'glitter') {
+        // glitter goes out with its flakes as a repeating picture, and its glints as real stars
+        const w = o.width || 4, tile = glitterTile(o.color, 2);
+        let paint = o.color;
+        if (tile) {
+          if (!flakes.has(o.color)) {
+            const id = 'gbglitter' + (++neonSeq), cv = document.createElement('canvas');
+            cv.width = cv.height = tile.width; cv.getContext('2d').drawImage(tile, 0, 0);
+            flakes.set(o.color, id);
+            parts.push(`<defs><pattern id="${id}" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><image width="${CELL}" height="${CELL}" href="${cv.toDataURL('image/png')}"/></pattern></defs>`);
+          }
+          paint = `url(#${flakes.get(o.color)})`;
+        }
+        const n = (v) => v.toFixed(1);
+        const stars = glintsOf(o.points, w).map(([x, y, s]) => [x, y, Math.min(s, w * 0.55)]).map(([x, y, s]) => `M${n(x)} ${n(y - s)}Q${n(x)} ${n(y)} ${n(x + s * 0.72)} ${n(y)}Q${n(x)} ${n(y)} ${n(x)} ${n(y + s)}Q${n(x)} ${n(y)} ${n(x - s * 0.72)} ${n(y)}Q${n(x)} ${n(y)} ${n(x)} ${n(y - s)}Z`).join('');
+        parts.push(`<g${rot}><path d="${d}" fill="none" stroke="${paint}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`
+          + (stars ? `<path d="${stars}" fill="#ffffff" fill-opacity=".8"/>` : '') + '</g>');
+        continue;
+      }
       if (!hl && o.effect === 'neon') {
         // a neon line goes out as its glow (a blurred copy) under a paler core, so it still shines in the file
         const fid = 'gbneon' + (++neonSeq), w = o.width || 4;
@@ -496,7 +534,7 @@ function renderOther(app, src, box, scale) {
   const wasDark = isDarkBoard();
   setDarkBoard(false);
   useConnectorStore(src.store);
-  try { return Surface.prototype._renderTo.call({ store: src.store }, box, scale, true, true); }
+  try { return onPage(src.store.doc.background.color, () => Surface.prototype._renderTo.call({ store: src.store }, box, scale, true, true)); }
   finally { useConnectorStore(app.store); setDarkBoard(wasDark); }
 }
 
@@ -605,7 +643,7 @@ export async function exportPdf(app, opts) {
       const canvas = sh.src.main ? app.surface.renderTo(sh.box, sh.q, true) : renderOther(app, sh.src, sh.box, sh.q);
       // "Made with GazBoard", 2.6 mm high, 4 mm in from the corner of the sheet's picture
       const pxPerMm = canvas.width / Math.min(sh.wMm, L.innerW);
-      const made = stampCanvas(canvas, 2.6 * pxPerMm, 4 * pxPerMm);
+      const made = stampCanvas(canvas, 2.6 * pxPerMm, 4 * pxPerMm, sh.src.store.doc.background.color);
       const sheetLinksHere = sheetLinks(sh.src, sh.box, target);
       sheetLinksHere.push({ ...made, url: MADE_WITH.url });
       pages.push({ src: canvas.toDataURL('image/png'), wMm: sh.wMm, hMm: sh.hMm, links: sheetLinksHere });

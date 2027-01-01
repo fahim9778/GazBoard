@@ -13,14 +13,24 @@
 import { t } from '../i18n.js';
 import { h } from './popover.js';
 import { icon } from './icons.js';
+import { openToolPopover } from './toolbar.js';
 import { isNewer } from '../core/version.js';
 import { planningFor, yearText } from '../core/yearplan.js';
 
 const STAYS_MS = 25000;
 const MOST = 4;
 
+/** The pen in hand, with its menu open: that is where the effects are. */
+function penMenu(app) {
+  if (app.viewMode) { app.hintViewMode(); return; }
+  app.setTool('pen');
+  const pen = document.querySelector('#toolbar .pen.active') || document.querySelector('#toolbar .pen');
+  if (pen) openToolPopover(app, pen, 'pen');
+}
+
 export function newsList(app) {
   return [
+    { v: '8.2.0', id: 'glitter', icon: 'pen', title: t('Glitter pen'), text: t('Gold, silver and six more colours'), run: () => penMenu(app) },
     { v: '8.1.0', id: 'planner', icon: 'template', title: t('Planner {year}', { year: yearText(planningFor().year) }), text: t('Year, month and lesson plan'), run: () => app.panels.templates() },
     { v: '8.1.0', id: 'finder', icon: 'search', title: t('Quicker search'), text: t('Remembers what you use most'), run: () => app.finder?.open() },
     { v: '8.0.0', id: 'duo', icon: 'duo', title: 'duoWrite', text: t('Two people, two devices, one board'), when: () => !!app.live?.available, run: () => app.panels.sharing() },

@@ -22,7 +22,7 @@
 // The replay never touches the board: it works on a copy taken when it opens,
 // and nothing it draws is saved.
 
-import { drawObject, drawRuling, setDarkBoard, isDarkBoard, drawLineArtOver, isLineArt } from './core/render.js';
+import { onPage, drawObject, drawRuling, setDarkBoard, isDarkBoard, drawLineArtOver, isLineArt } from './core/render.js';
 import { boundsOf, worldBounds } from './core/store.js';
 import { pageRects, pageIndexForBoxIn } from './core/pages.js';
 import { h } from './ui/popover.js';
@@ -170,7 +170,7 @@ export class ReplayRenderer {
     }
     const i = this.rects.length ? pageIndexForBoxIn(this.rects, boundsOf(o)) : -1;
     if (i >= 0) { const r = this.rects[i]; ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip(); }
-    try { drawObject(ctx, obj); } catch { /* one bad object never stops the replay */ }
+    try { onPage(this.doc.background && this.doc.background.color, () => drawObject(ctx, obj)); } catch { /* one bad object never stops the replay */ }
     ctx.restore();
   }
 

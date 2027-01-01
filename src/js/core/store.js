@@ -14,6 +14,7 @@ import { pickQuote, quoteId } from './quotes.js';
 import { outgoing } from '../live/ops.js';
 import { cleanWriters } from '../live/who.js';
 import { cleanMates } from '../live/merge.js';
+import { glintReach } from './glitter.js';
 
 export const CLIENT_ID = uid('c');
 
@@ -543,8 +544,8 @@ export function boundsOf(o) {
   if (o.type === 'connector') return connectorBox ? connectorBox(o) : { x: o.x || 0, y: o.y || 0, w: o.w || 0, h: o.h || 0 };
   if (o.type === 'stroke') {
     const b = o.bbox || { x: 0, y: 0, w: 0, h: 0 };
-    // a neon line glows about three widths past its edge (see drawNeon): the glow is part of what you see
-    const pad = strokeDrawWidth(o) / 2 + 1 + (o.effect === 'neon' && o.tool !== 'highlighter' ? (o.width || 4) * 3 : 0);
+    // a neon line glows about three widths past its edge (see drawNeon): the glow is part of what you see. So are glitter's glints.
+    const pad = strokeDrawWidth(o) / 2 + 1 + (o.tool === 'highlighter' ? 0 : o.effect === 'neon' ? (o.width || 4) * 3 : o.effect === 'glitter' ? glintReach(o.width || 4) : 0);
     return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
   }
   return { x: o.x, y: o.y, w: o.w, h: o.h };

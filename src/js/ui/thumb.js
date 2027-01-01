@@ -14,7 +14,7 @@
 // enlarged: content smaller than the frame is drawn at its own size and
 // centred rather than blown up to fill it.
 
-import { drawObject, isDarkBoard, setDarkBoard, drawLineArtOver, isLineArt } from '../core/render.js';
+import { onPage, drawObject, isDarkBoard, setDarkBoard, drawLineArtOver, isLineArt } from '../core/render.js';
 import { boundsOf } from '../core/store.js';
 
 // A board with tens of thousands of objects would take a visible pause to draw
@@ -69,9 +69,11 @@ function paint(objects, w, h, onload, opts) {
   const { out, list, ctx, place } = prepare(objects, w, h, opts);
   if (!list.length) return out();
   place();
-  for (const o of list) {
-    try { drawObject(ctx, o, onload); } catch { /* one bad object is not a broken dialog */ }
-  }
+  onPage(opts && opts.bg, () => {
+    for (const o of list) {
+      try { drawObject(ctx, o, onload); } catch { /* one bad object is not a broken dialog */ }
+    }
+  });
   drawLineArtOver(ctx, list.filter(isLineArt), onload);
   return out();
 }
@@ -160,7 +162,7 @@ export async function boardPictureGently(objects, background, pause, sliceMs = 6
           // here, in this piece, where it is counted
           const end = Math.min(list.length, i + 40);
           for (; i < end; i++) {
-            try { drawObject(ctx, list[i], () => {}); } catch { /* one bad object is not a lost picture */ }
+            try { onPage(opts.bg, () => drawObject(ctx, list[i], () => {})); } catch { /* one bad object is not a lost picture */ }
           }
           try { ctx.getImageData(0, 0, 1, 1); } catch { /* the picture still comes out, just in one go */ }
         } while (i < list.length && performance.now() - t0 < sliceMs);

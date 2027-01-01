@@ -517,6 +517,7 @@
  "Rainbow": "Regenbogen",
  "Galaxy": "Galaxie",
  "Neon": "Neon",
+ "Glitter": "Glitzer",
  "Draw ahead of the pen": "Vor dem Stift zeichnen",
  "Off (default). On: while you write, a short guess of where the pen is going is drawn just ahead of the ink, so the line keeps up with the nib. The guess is never kept: what is saved is exactly what you wrote. Leave it off if you ever see the tip overshoot.": "Standardmäßig aus. Wenn an: beim Schreiben wird eine kurze Schätzung, wohin der Stift geht, direkt vor die Tinte gezeichnet, damit die Linie mit der Spitze mithält. Die Schätzung wird nie gespeichert: Gespeichert wird genau das, was Sie geschrieben haben. Schalten Sie es aus, falls die Spitze einmal übers Ziel hinausschießt.",
  "Erase shapes too": "Auch Formen radieren",
@@ -1560,5 +1561,7 @@
  "Year, month and lesson plan": "Jahr, Monat und Unterrichtsplan",
  "Quicker search": "Schnellere Suche",
  "Remembers what you use most": "Merkt sich, was du am meisten nutzt",
- "You joined “{board}”. What you each wrote since last time is together on it.": "Du schreibst jetzt auf „{board}“ mit. Was ihr beide seit dem letzten Mal geschrieben habt, steht jetzt zusammen darauf."
+ "You joined “{board}”. What you each wrote since last time is together on it.": "Du schreibst jetzt auf „{board}“ mit. Was ihr beide seit dem letzten Mal geschrieben habt, steht jetzt zusammen darauf.",
+ "Glitter pen": "Glitzer-Stift",
+ "Gold, silver and six more colours": "Gold, Silber und sechs weitere Farben"
 }

@@ -13,6 +13,7 @@ import { lookupBoard, refLabel, refMissing } from './boardrefs.js';
 
 import { fontStack } from '../ui/palettes.js';
 import { t, currentLanguage, direction } from '../i18n.js';
+import { glitterStyle, paintGlints } from './glitter.js';
 
 export const FONT = fontStack('ui');
 export const HAND_FONT = fontStack('hand');
@@ -421,6 +422,29 @@ let pageColor = '#ffffff';
 /** The colour of the board being painted, so default ink can tell whether the page under it is dark. */
 export function setPageColor(color) { pageColor = color || '#ffffff'; }
 
+/** Draw something that lies on a page of this colour, whatever page is on the screen just now. */
+export function onPage(color, draw) {
+  const was = pageColor;
+  pageColor = color || '#ffffff';
+  try { return draw(); } finally { pageColor = was; }
+}
+
+/*
+ * A page so dark that default black cannot be read on it: less contrast than 3 to 1, the least that
+ * anything drawn should have. That does not depend on anybody's theme. Writing made on such a page goes
+ * into a PDF, a picture or a replay as it was read, and somebody on the light theme can read it too.
+ */
+let hidesFor = null, hides = false;
+export function hidesBlack(color) {
+  if (color === hidesFor) return hides;
+  hidesFor = color;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color || '').trim());
+  if (!m) return (hides = false);
+  const hex = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return (hides = (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) / (0.0137 + 0.05) < 3);
+}
+
 /** true for a dark colour (brightness under `below`, 0-1), false for a light one, null when it cannot be read. */
 export function isDarkColor(color, below = 0.5) {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color || '').trim());
@@ -430,9 +454,9 @@ export function isDarkColor(color, below = 0.5) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < below;
 }
 
-/** Does default ink paint light right now? Only on a dark screen, and only over a page that is painted dark. */
+/** Does default ink paint light right now? On a dark screen, over any page that is painted dark; anywhere else, only where black would be lost. */
 function lightInk() {
-  if (!darkBoard) return false;
+  if (!darkBoard) return hidesBlack(pageColor);
   const dark = isDarkColor(boardPaint(pageColor));
   return dark === null ? true : dark;
 }
@@ -468,9 +492,13 @@ export function boardPaint(color) {
 /* =================================================================== *
  *  Ink
  * =================================================================== */
-/** Gradient down the stroke for the rainbow and galaxy inks. */
-function inkStyle(ctx, o) {
-  if (!o.effect || o.effect === 'none') return inkPaint(o.color);
+/**
+ * Gradient down the stroke for the rainbow and galaxy inks, flakes for glitter. An effect this GazBoard
+ * has never heard of - the board comes from a newer one - is written in its plain colour.
+ */
+function inkStyle(ctx, o, scale = 1) {
+  if (o.effect === 'glitter') return glitterStyle(ctx, inkPaint(o.color), scale);
+  if (o.effect !== 'rainbow' && o.effect !== 'galaxy') return inkPaint(o.color);
   const pts = o.points;
   const a = pts[0], b = pts[pts.length - 1];
   const dx = b.x - a.x, dy = b.y - a.y;
@@ -572,6 +600,11 @@ export function pencilDarkness(o) {
 /** A pencil on its side lays down a wider line. */
 export function pencilWidth(o) { return strokeDrawWidth({ ...o, effect: 'pencil' }); }
 
+/** How many pixels a board unit is painted over just now. */
+function scaleOf(ctx) {
+  try { const m = ctx.getTransform(); return Math.hypot(m.a, m.b) || 1; } catch { return 1; }      // an old canvas without getTransform
+}
+
 export function drawStroke(ctx, o) {
   const pts = o.points;
   if (!pts || !pts.length) return;
@@ -601,7 +634,8 @@ export function drawStroke(ctx, o) {
   }
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = inkStyle(ctx, o);
+  const glitter = o.effect === 'glitter' && !highlighter;
+  ctx.strokeStyle = inkStyle(ctx, o, glitter ? scaleOf(ctx) : 1);
 
   /*
    * Two ways to lay this down, and which one is used is decided by the ink
@@ -640,6 +674,8 @@ export function drawStroke(ctx, o) {
     ctx.lineWidth = highlighter ? (o.width || 20) : strokeWeight(pts, o.width || 4, o.pressure !== false);
     ctx.stroke(path);                     // one call: no seams, no overlap darkening
   }
+
+  if (glitter) paintGlints(ctx, pts, o.width || 4, inkPaint(o.color), scaleOf(ctx), lightInk());
 
   if (o.effect === 'galaxy') {
     ctx.globalCompositeOperation = 'lighter';
@@ -996,13 +1032,15 @@ export function drawText(ctx, o, hideText = false) {
     ctx.fill();
     ctx.restore();
   }
-  drawTextBlock(ctx, hideText ? '' : o.text, o.x, o.y, o.w, o.h, {
+  const words = () => drawTextBlock(ctx, hideText ? '' : o.text, o.x, o.y, o.w, o.h, {
     runs: objectRuns(o), paint: (c) => inkPaint(c),
     color: inkPaint(o.color), size: o.fontSize || 24,
     align: o.align || 'left', valign: o.valign || 'top',
     family: faceOf(o.font),
     weight: o.bold ? '600' : '400', italic: o.italic, underline: o.underline
   });
+  // words on a backing of their own are read against that, not against the page
+  if (o.background && o.background !== 'none') onPage(o.background, words); else words();
 }
 
 /*

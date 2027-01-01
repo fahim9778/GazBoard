@@ -1,7 +1,7 @@
 // The canvas view: sizing, the draw loop, culling, overlays.
 
 import { Camera } from './camera.js';
-import { drawLineArtOver, isLineArt, getImage, drawBackground, drawRuling, drawObject, drawSelection, drawMemberOutline, drawLockBadge, drawGroupHint, drawLockedOutline, FONT, setDarkBoard, isDarkBoard, faceOf, inkPaint, setPageColor, setPaintBand, sharpCanvases } from './render.js';
+import { onPage, drawLineArtOver, isLineArt, getImage, drawBackground, drawRuling, drawObject, drawSelection, drawMemberOutline, drawLockBadge, drawGroupHint, drawLockedOutline, FONT, setDarkBoard, isDarkBoard, faceOf, inkPaint, setPageColor, setPaintBand, sharpCanvases } from './render.js';
 import { worldBounds, boundsOf } from './store.js';
 import { pageRects, pageIndexForBox, pageIndexForBoxIn, stripBounds } from './pages.js';
 import { boxesIntersect, wrapText } from './util.js';
@@ -1558,7 +1558,7 @@ export class Surface {
   /**
    * Render to an offscreen canvas - this is what an export is made of.
    *
-   * Always on white paper with black ink, whatever the screen is set to. A
+   * Always on the board's own paper, whatever the screen is set to: white unless a colour was chosen for it. A
    * board is shared, printed and opened on other people's machines; it must not
    * carry one person's choice of a dark screen into everybody else's copy. The
    * dark mapping is switched off around this and put back afterwards rather
@@ -1567,7 +1567,8 @@ export class Surface {
   renderTo(box, scale = 2, background = true, ruling = background) {
     const wasDark = isDarkBoard();
     setDarkBoard(false);
-    try { return this._renderTo(box, scale, background, ruling); }
+    // a picture without a background may be put on any page: black stays black there
+    try { return onPage(background ? this.store.doc.background.color : '#ffffff', () => this._renderTo(box, scale, background, ruling)); }
     finally { setDarkBoard(wasDark); }
   }
 

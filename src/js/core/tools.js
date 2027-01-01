@@ -15,6 +15,9 @@ import { SHAPE_LABELS } from '../ui/palettes.js';
 import * as PencilSound from './pencilsound.js';
 import { route as connectorRoute, midPoint, bendThrough, targetAt, sameTarget, dotsFor, drawConnector, endBox, lineEnds } from './connectors.js';
 
+/** Inks a shape cannot carry: a line in one of these is never straightened into a shape. */
+const STAYS_INK = new Set(['pencil', 'neon', 'glitter']);
+
 const TAP_SLOP = 4;
 /*
  * How close to the nib's last position a mouse report has to land before it is
@@ -2377,7 +2380,7 @@ export class Interaction {
   canSnap(a) {
     const o = a.obj;
     return this.app.settings.holdToShape !== false && !this.app.viewMode && o.tool === 'pen'
-      && o.effect !== 'pencil' && o.effect !== 'neon'
+      && !STAYS_INK.has(o.effect)
       && !a.straight && !a.ruled && !a.edgePending && !a.blocked && !a.offView
       && !(a.pieces && a.pieces.length) && !this.secondaryPan;
   }
@@ -2555,11 +2558,11 @@ export class Interaction {
      */
     this.surface.extendFreeze?.(obj);
 
-    // a pencil sketch stays a sketch: guide lines are meant to be rough. A neon line stays a
-    // glowing line too: a shape has no glow, and straightening it would put the light out.
+    // a pencil sketch stays a sketch: guide lines are meant to be rough. Neon and glitter
+    // stay ink too: a shape has no glow and no flakes, and straightening one would put the light out.
     // Held still until it snapped, the shape on screen is the one that is kept, whatever that setting says.
     const held = a.snapped || null;
-    if (held || (this.app.settings.inkToShape && obj.tool === 'pen' && obj.effect !== 'pencil' && obj.effect !== 'neon' && !a.straight)) {
+    if (held || (this.app.settings.inkToShape && obj.tool === 'pen' && !STAYS_INK.has(obj.effect) && !a.straight)) {
       const r = held || this.shapeIn(obj);
       if (r) {
         const shape = this.shapeFromInk(obj, r);

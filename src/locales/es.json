@@ -518,6 +518,7 @@
  "Rainbow": "Arcoíris",
  "Galaxy": "Galaxia",
  "Neon": "Neón",
+ "Glitter": "Purpurina",
  "Draw ahead of the pen": "Dibujar por delante del lápiz",
  "Off (default). On: while you write, a short guess of where the pen is going is drawn just ahead of the ink, so the line keeps up with the nib. The guess is never kept: what is saved is exactly what you wrote. Leave it off if you ever see the tip overshoot.": "Desactivado por defecto. Activado: mientras escribes, se dibuja justo delante de la tinta una breve estimación de hacia dónde va el lápiz, para que la línea siga el ritmo de la punta. La estimación nunca se guarda: lo que se guarda es exactamente lo que escribiste. Desactívalo si alguna vez ves que la punta se adelanta de más.",
  "Erase shapes too": "Borrar también formas",
@@ -1560,5 +1561,7 @@
  "Year, month and lesson plan": "Año, mes y plan de clases",
  "Quicker search": "Búsqueda más rápida",
  "Remembers what you use most": "Recuerda lo que más usas",
- "You joined “{board}”. What you each wrote since last time is together on it.": "Te uniste a “{board}”. Lo que cada uno escribió desde la última vez ahora está junto ahí."
+ "You joined “{board}”. What you each wrote since last time is together on it.": "Te uniste a “{board}”. Lo que cada uno escribió desde la última vez ahora está junto ahí.",
+ "Glitter pen": "Lápiz purpurina",
+ "Gold, silver and six more colours": "Oro, plata y seis colores más"
 }

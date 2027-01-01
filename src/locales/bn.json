@@ -518,6 +518,7 @@
  "Rainbow": "রংধনু",
  "Galaxy": "গ্যালাক্সি",
  "Neon": "নিয়ন",
+ "Glitter": "গ্লিটার",
  "Draw ahead of the pen": "পেনের একটু আগে আঁকুন",
  "Off (default). On: while you write, a short guess of where the pen is going is drawn just ahead of the ink, so the line keeps up with the nib. The guess is never kept: what is saved is exactly what you wrote. Leave it off if you ever see the tip overshoot.": "ডিফল্টভাবে বন্ধ। চালু করলে: লেখার সময় পেন কোন দিকে যাচ্ছে তার একটা ছোট অনুমান কালির ঠিক আগে আঁকা হয়, তাই লাইন নিবের সাথে তাল রাখে। অনুমানটা কখনো রাখা হয় না: যা সেভ হয় তা হুবহু আপনি যা লিখেছেন। কখনো ডগাটা বেশি এগিয়ে যেতে দেখলে এটা বন্ধ করুন।",
  "Erase shapes too": "শেপও মুছুন",
@@ -1560,5 +1561,7 @@
  "Year, month and lesson plan": "বছর, মাস আর লেসন প্ল্যান",
  "Quicker search": "আরও দ্রুত খোঁজা",
  "Remembers what you use most": "সবচেয়ে বেশি যা লাগে তা মনে রাখে",
- "You joined “{board}”. What you each wrote since last time is together on it.": "আপনি “{board}” বোর্ডে যোগ দিয়েছেন। গতবারের পর দুজনে যা লিখেছেন, সব এখন একসাথে আছে।"
+ "You joined “{board}”. What you each wrote since last time is together on it.": "আপনি “{board}” বোর্ডে যোগ দিয়েছেন। গতবারের পর দুজনে যা লিখেছেন, সব এখন একসাথে আছে।",
+ "Glitter pen": "গ্লিটার পেন",
+ "Gold, silver and six more colours": "সোনালি, রুপালি আর আরও ছয়টি রং"
 }

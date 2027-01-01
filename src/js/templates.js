@@ -1,7 +1,7 @@
 // Board templates - each returns a list of objects laid out around (0,0).
 
 import { uid } from './core/util.js';
-import { drawObject } from './core/render.js';
+import { drawObject, onPage } from './core/render.js';
 import { t } from './i18n.js';
 import { planningFor, monthAfter, yearText, monthName, yearBoard, monthBoard, lessonBoard } from './core/yearplan.js';
 
@@ -280,6 +280,6 @@ export function templateThumb(tpl, w = 150, h = 88) {
   const pad = 14;
   const s = Math.min((c.width - pad * 2) / box.w, (c.height - pad * 2) / box.h);
   ctx.setTransform(s, 0, 0, s, pad - box.x * s + (c.width - pad * 2 - box.w * s) / 2, pad - box.y * s);
-  for (const o of objs) drawObject(ctx, o);
+  onPage('#ffffff', () => { for (const o of objs) drawObject(ctx, o); });
   return c.toDataURL();
 }

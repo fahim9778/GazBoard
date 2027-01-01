@@ -10,11 +10,15 @@ export const PEN_EFFECTS = [
   { id: 'rainbow', label: t('Rainbow') },
   { id: 'galaxy', label: t('Galaxy') },
   { id: 'neon', label: t('Neon') },
+  { id: 'glitter', label: t('Glitter') },
   { id: 'pencil', label: t('Pencil') }
 ];
 
 /* Inks that glow: the colours of real neon tubes. Purple first - it is the one people ask for. */
 export const NEON_COLORS = ['#b026ff', '#ff2bd6', '#ff3131', '#ff8c00', '#fff200', '#39ff14', '#00e5ff', '#2b6bff'];
+
+/* Glitter inks, gold first: gold, silver, rose gold, red, pink, purple, blue, green. */
+export const GLITTER_COLORS = ['#e3a81a', '#a9adb4', '#d98f80', '#d01f3c', '#e84fa8', '#8b4fd0', '#1f78d8', '#159a5b'];
 
 /* The pencil's own grey: graphite. On a dark page it is painted light, as default ink is. */
 export const PENCIL_GRAPHITE = '#4b4a48';
@@ -169,6 +173,16 @@ export function penIcon(color, effect, kind = 'pen') {
       <rect x="5" y="19" width="16" height="2.5" fill="rgba(0,0,0,.12)"/></svg>`;
   }
 
+  if (effect === 'glitter') {
+    // a clear barrel with flakes in it, and a glint
+    const bits = [[9, 17, 1], [14, 16.5, .8], [17, 19, 1], [11.5, 20.5, .7], [15, 23, 1.1], [8.8, 24, .8], [12, 26.5, 1], [17, 27, .7], [9.5, 30, 1], [14.5, 31, .8], [17.2, 34, 1], [11.5, 34.5, .9], [8.6, 36.5, .7], [14, 37.5, .8]];
+    return `<svg viewBox="0 0 26 44" width="26" height="44" aria-hidden="true">
+    <path d="M6.5 14h13v23a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z" fill="${color}"/>
+    ${bits.map(([x, y, r], i) => `<path d="M${x} ${y - r}l${r} ${r}-${r} ${r}-${r}-${r}z" fill="${i % 3 ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.28)'}"/>`).join('')}
+    <path d="M13 1.5 19.5 14h-13z" fill="#f3f2f1" stroke="#c8c6c4" stroke-width="1" stroke-linejoin="round"/>
+    <path d="M13 4.6 17 12h-8z" fill="${color}"/>
+    <path d="M19 15q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5z" fill="#fff" stroke="${color}" stroke-width=".6"/></svg>`;
+  }
   if (effect === 'neon') {
     // a glowing tube: the barrel lit from inside, a halo of its own colour round it
     defs = `<filter id="${uid}" x="-80%" y="-30%" width="260%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>`;

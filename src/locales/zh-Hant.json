@@ -518,6 +518,7 @@
  "Rainbow": "彩虹",
  "Galaxy": "銀河",
  "Neon": "霓虹",
+ "Glitter": "亮粉",
  "Draw ahead of the pen": "在筆尖前預先繪製",
  "Off (default). On: while you write, a short guess of where the pen is going is drawn just ahead of the ink, so the line keeps up with the nib. The guess is never kept: what is saved is exactly what you wrote. Leave it off if you ever see the tip overshoot.": "預設關閉。開啟後：書寫時，會在墨跡前方繪製一小段對筆尖去向的預測，讓線條緊跟筆尖。預測部分從不儲存：儲存的正是你寫下的內容。如果看到筆尖超前，可以關閉此項。",
  "Erase shapes too": "也擦除形狀",
@@ -1560,5 +1561,7 @@
  "Year, month and lesson plan": "年曆、月曆和教案",
  "Quicker search": "更快的搜尋",
  "Remembers what you use most": "記住你最常用的功能",
- "You joined “{board}”. What you each wrote since last time is together on it.": "你已加入「{board}」。上次之後你們各自寫的內容現在都在一起了。"
+ "You joined “{board}”. What you each wrote since last time is together on it.": "你已加入「{board}」。上次之後你們各自寫的內容現在都在一起了。",
+ "Glitter pen": "亮粉筆",
+ "Gold, silver and six more colours": "金色、銀色和另外六種顏色"
 }
