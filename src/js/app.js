@@ -23,6 +23,7 @@ const plainBoardId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.
 import { pageRects, stripBounds, pageIndexForBox, nearestPageIndex, offsetIntoRect, PAGE_GAP, todayStamp } from './core/pages.js';
 import { isNewer } from './core/version.js';
 import { emojiAspect, forgetEmojiMetrics, setDarkBoard, setPageColor, inkPaint } from './core/render.js';
+import { viewNow, viewOfCamera, keepView, keptView, showView } from './core/lastview.js';
 import { objectRuns, runsToHtml, htmlToRuns, normalizeRuns, AUTO_INK } from './core/richtext.js';
 import { folderOf, folderPath, folderList, createFolder, renameFolder, moveBoard, catalogueOf, mergeCatalogue } from './core/folders.js';
 import * as Recent from './core/recent.js';
@@ -587,6 +588,7 @@ class App {
     if (this._storageSwitching || this._storageSettling) return;
     clearTimeout(this._saveTimer);
     try { this.textEditor?.commit(); } catch { /* nothing being typed */ }
+    this.keepLastView();
     if (this.live?.noteSeen() && this.settings.autosave) this._unsaved = true;
     try {
       if (this._unsaved) await this.persist();
@@ -670,7 +672,9 @@ class App {
     // The board being saved. Everything below the first await may run after another board has
     // been opened; what this save then says about "the open board" would be about the wrong one.
     const savingId = this.store.doc.id;
-    this.store.doc.camera = this.surface.cam.toJSON();
+    // with the size of the window it was seen in, so another screen can find the same spot
+    this.store.doc.camera = { ...this.surface.cam.toJSON(), w: this.surface.width, h: this.surface.height };
+    this.keepLastView();
     // boards.save writes the file and records the "last open" pointer in one go,
     // both through the main process, so both are on disk immediately
     /*
@@ -1016,14 +1020,43 @@ class App {
     this.newBoard(true);
   }
 
+  /** Note where this board is being looked at (core/lastview.js). Costs nothing when nothing has moved. */
+  keepLastView() {
+    const sf = this.surface;
+    if (!sf.width || !sf.height || this.presenting || (this.unsavedNew && !this.store.objects.length)) return;
+    // just put there, and not moved since: the note it came from already says so
+    if (this._openView && this._openView.put === `${sf.cam.x},${sf.cam.y},${sf.cam.z}`) return;
+    keepView(this.store.doc.id, viewNow(sf.cam, sf.width, sf.height), this.store.doc.modified);
+  }
+
   /**
-   * Open at 100%, looking at wherever the board was last centred.
+   * Look at a board where it was last looked at.
    *
-   * Restoring a saved zoom meant re-opening at whatever odd level the last
-   * action left behind - after fitting a document to the screen, that is
-   * something like 36%, and the app looks broken before you have touched it.
-   * Runs after the first layout, because the viewport size is needed to centre.
+   * Just after GazBoard starts, the window may not have its final size yet (it is made, then
+   * maximised), so for a moment every new size puts the same spot back in the middle - until the
+   * person moves the board or writes, which is theirs to decide.
    */
+  openAtLastView(view, elsewhere = false) {
+    const sf = this.surface, id = this.store.doc.id, rev = this.store.rev, until = performance.now() + 1500;
+    const mine = (this._openView = { put: '' });
+    const at = () => `${sf.cam.x},${sf.cam.y},${sf.cam.z}`, size = () => `${sf.width}x${sf.height}`;
+    let seen = '';
+    const settle = () => {
+      if (this._openView !== mine) return;
+      const gone = this.store.doc.id !== id || this.store.rev !== rev || this.gestureInFlight();
+      if (gone || performance.now() > until) { if (sf.width || gone) { this._openView = null; return; } }
+      if (sf.width && sf.height && size() !== seen) {
+        seen = size();
+        showView(sf.cam, view, sf.width, sf.height, elsewhere);
+        sf.clampCamera(); this.syncZoom(); sf.invalidate();
+        mine.put = at();
+      } else if (mine.put && at() !== mine.put) { this._openView = null; return; }       // moved by hand
+      requestAnimationFrame(settle);
+    };
+    settle();
+  }
+
+  /** A new board: at 100%, with `focus` (or what is there now) in the middle. Waits for the first layout. */
   openAtActualSize(focus) {
     const settle = () => {
       const sf = this.surface;
@@ -1477,16 +1510,15 @@ class App {
       : t('{n} tables in this board had impossible sizes and have been mended', { n: this.store.repaired }), 'help', 6000);
     this.unsavedNew = false;
     this.surface.selection.clear();
+    // The same page, the same place, the same zoom as when it was last looked at, however it is opened
+    const kept = opts.lookAt ? null : keptView(data.id, data.modified), view = kept || viewOfCamera(data.camera);
     if (data.camera) this.surface.cam.load(data.camera);
-    else this.command('fit');
-    // Opening a board starts at 100%, keeping the place you were looking at.
-    // A board on a fixed sheet is the exception: 100% of an A4 page is taller
-    // than most windows, so you would open looking at a corner of it. Fit the
-    // sheet instead, the way any document editor opens a page.
-    if (opts.startup) {
-      if (this.store.doc.pages.length) requestAnimationFrame(() => this.fitToPage(0));
-      else this.openAtActualSize();
-    }
+    if (view) this.openAtLastView(view, !kept);
+    // Saved before the window's size was kept with the camera. On paper that could be a corner of the sheet: the whole
+    // sheet that was being looked at is shown instead, the way a document opens.
+    else if (data.camera && opts.startup && this.store.doc.pages.length) requestAnimationFrame(() => this.fitToPage(this.currentPageIndex()));
+    else if (!data.camera && opts.startup && !this.store.doc.pages.length) this.openAtActualSize();
+    else if (!data.camera) this.command('fit');
     document.getElementById('boardTitle').value = this.store.doc.name;
     this.syncUI();
     this.surface.invalidate();
@@ -2324,7 +2356,7 @@ class App {
     }
     this.textEditor.commit();
     this.mathEditor?.close();
-    const from = { id: this.store.doc.id, name: this.store.doc.name, camera: this.surface.cam.toJSON() };
+    const from = { id: this.store.doc.id, name: this.store.doc.name, camera: { ...this.surface.cam.toJSON(), w: this.surface.width, h: this.surface.height } };
     try { await this.persist(); } catch { /* the board stays open: nothing is lost by staying */ }
     let data = null;
     try { data = await window.board.boards.load(target.id); } catch { data = null; }
@@ -2346,7 +2378,7 @@ class App {
     let data = null;
     try { data = await window.board.boards.load(b.id); } catch { data = null; }
     if (!data) { this.toast(t('“{name}” is not on this computer', { name: b.name || '?' })); this.syncBackPill(); return false; }
-    await this.loadBoard({ ...data, camera: b.camera || data.camera }, { claimed: true, silent: true });
+    await this.loadBoard({ ...data, camera: b.camera || data.camera }, { claimed: true, silent: true, lookAt: !!b.camera });
     this.toast(t('Back to {name}', { name: this.store.doc.name }));
     this.syncBackPill();
     return true;
@@ -5130,6 +5162,7 @@ class App {
     // Losing focus is the cheapest moment to make sure work is on disk - it is
     // what happens just before someone alt-tabs away and shuts the machine down.
     window.addEventListener('blur', () => {
+      this.keepLastView();
       if (this.settings.autosave) this.persist();
     });
     window.board.onOpenFile((data) => {
@@ -5237,7 +5270,11 @@ class App {
       if (!document.fullscreenElement && this.presenting && this._presentFullscreen) this.stopPresenting();
     });
     document.addEventListener('wheel', () => this.textEditor.reposition(), { passive: true });
+    // moving about writes nothing into the board, so where it ended is noted now and then (a phone may end the app unasked)
+    setInterval(() => { if (!this.gestureInFlight()) this.keepLastView(); }, 3000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.keepLastView(); });
     window.addEventListener('beforeunload', () => {
+      this.keepLastView();
       this.live?.noteSeen();
       if (this.settings.autosave) this.persist();
     });

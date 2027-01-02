@@ -66,6 +66,7 @@ const PRECACHE_ASSETS = [
   './js/templates.js',
   './js/core/boardrefs.js',
   './js/core/camera.js',
+  './js/core/lastview.js',
   './js/core/connectors.js',
   './js/core/cursors.js',
   './js/core/emoji.js',

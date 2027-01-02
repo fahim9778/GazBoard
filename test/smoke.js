@@ -1845,11 +1845,66 @@ async function run(win, app) {
     return { fresh, reopened: sf.cam.z, centre, savedZ: savedCam.z };
   `);
   check('a new board opens at 100%', zoom.fresh === 1, (zoom.fresh * 100) + '%');
-  check('a board saved zoomed out reopens at 100%', zoom.reopened === 1,
+  check('a board reopens at the zoom it was left at', Math.abs(zoom.reopened - 0.36) < 1e-6,
     `saved at ${Math.round(zoom.savedZ * 100)}%, opened at ${Math.round(zoom.reopened * 100)}%`);
   check('reopening keeps the place you were looking at',
     Math.abs(zoom.centre.x - 1000) < 40 && Math.abs(zoom.centre.y - 1000) < 40,
     `centred on ${zoom.centre.x},${zoom.centre.y}`);
+
+  /*
+   * A board opens where it was last looked at: the same page, place and zoom, whether GazBoard has just
+   * started or the board was picked from My boards. Moving about writes nothing into the board's file.
+   */
+  const lastLook = await js(`
+    const a = window.app, sf = a.surface, wait = (ms) => new Promise((r) => setTimeout(r, ms)), r = {};
+    const { viewNow, keptView, showView } = await import('app://board/js/core/lastview.js');
+    const now = () => { const v = viewNow(sf.cam, sf.width, sf.height); return [Math.round(v.cx), Math.round(v.cy), +v.z.toFixed(3)]; };
+    const look = (x, y, z) => { sf.cam.z = z; sf.cam.centerOn({ x, y }, sf.width, sf.height); };
+    const made = []; const fresh = async () => { a.newBoard(); await a.pendingWrite; await wait(60); made.push(a.store.doc.id); return a.store.doc.id; };
+    const open = async (id, opts) => { await a.loadBoard(await window.board.boards.load(id), { silent: true, noMigrationPrompt: true, ...opts }); await wait(80); return now(); };
+    const auto = a.settings.autosave; a.settings.autosave = false;
+    try {
+      // a little writing in a corner, seen from far away: the middle of the window is empty paper
+      const one = await fresh();
+      a.store.add({ id: 'lv1', type: 'stroke', tool: 'pen', color: '#201f1e', width: 3, points: [{ x: 0, y: 0, p: .5 }, { x: 90, y: 20, p: .5 }] });
+      look(600, 400, 0.4); await a.persist({ force: true });
+      const two = await fresh();
+      r.start = await open(one, { startup: true }); await open(two); r.picked = await open(one);
+      // only moved, then straight to another board: remembered, and the file is left alone
+      const file = async () => JSON.stringify((await window.board.boards.load(one)).camera);
+      const before = await file(); await wait(20);
+      look(5000, -3000, 1.7); await open(two); r.fileKept = (await file()) === before; r.moved = await open(one); r.movedStart = await open(one, { startup: true });
+      // every board has a look of its own: one far out, one close up, opened in turn
+      await open(two); look(-40, 70, 2.5); await open(one); look(900, 100, 0.25); const turns = []; for (const id of [two, one, two, one]) turns.push(await open(id)); r.own = turns; look(5000, -3000, 1.7); await open(two); await open(one);
+      // the window gets its real size a moment after the start: the same spot is still in the middle; moved by hand, it is left alone
+      const el = sf.canvas, css = el.style.cssText; 
+      await a.loadBoard(await window.board.boards.load(one), { silent: true, startup: true });
+      el.style.width = '700px'; el.style.height = '420px'; sf.resize(); await wait(80); r.grown = now(); r.small = [sf.width, sf.height];
+      look(10, 20, 1); await wait(80); el.style.cssText = css; sf.resize(); await wait(80); r.byHand = +sf.cam.z.toFixed(3);
+      // written since by another computer: its look is the newer one
+      const doc = await window.board.boards.load(one);
+      const W = sf.width, H = sf.height; r.other = null;
+      const theirs = { ...doc, modified: Date.now() + 60000, camera: { x: W / 2 - 250 * 2, y: H / 2 - 150 * 2, z: 2, w: W, h: H } };
+      await a.loadBoard(theirs, { silent: true, startup: true, claimed: true }); await wait(80); r.other = now();
+      // paper: page 3 of 4, close up
+      const paper = await fresh(); await a.setPageSize('a4', 'portrait'); while (a.pageCount < 4) a.addPage(); await wait(60);
+      a.goToPage(2); await wait(400); sf.cam.zoomAt(sf.width / 2, sf.height / 2, 1.5); sf.clampCamera(); await a.persist({ force: true });
+      r.paper = [a.currentPageIndex(), ...now()]; await open(two); r.paperStart = [await open(paper, { startup: true }), a.currentPageIndex()]; await open(two); r.paperPicked = [await open(paper), a.currentPageIndex()];
+      // a board from a laptop on a phone: the same part in sight
+      const cam = new sf.cam.constructor(); showView(cam, { cx: 100, cy: 50, z: 1, w: 1500, h: 800 }, 390, 780, true); const p = viewNow(cam, 390, 780); r.phone = [Math.round(p.cx), Math.round(p.cy), Math.round(390 / p.z)];
+      const t = performance.now(); for (let i = 0; i < 200; i++) a.keepLastView(); r.costStill = +((performance.now() - t) / 200).toFixed(4);
+      const t2 = performance.now(); for (let i = 0; i < 50; i++) { sf.cam.x += 1; a.keepLastView(); } r.costMoved = +((performance.now() - t2) / 50).toFixed(4);
+    } catch (e) { r.error = String(e.stack || e); } finally { a.settings.autosave = auto; a.newBoard(true); for (const id of made) { try { await window.board.boards.delete(id); } catch { /* gone already */ } } }
+    return r;`);
+  const closeTo = (p, q) => Array.isArray(p) && p.every((v, i) => Math.abs(v - q[i]) <= (i === 2 ? 0.002 : 2)), lookHas = JSON.stringify(lastLook);
+  check('a board opens at the same place and zoom at the start and from My boards', closeTo(lastLook.start, [600, 400, 0.4]) && closeTo(lastLook.picked, [600, 400, 0.4]), lookHas);
+  check('moving about without writing is remembered too, and the board\'s file is not written for it', closeTo(lastLook.moved, [5000, -3000, 1.7]) && closeTo(lastLook.movedStart, [5000, -3000, 1.7]) && lastLook.fileKept, lookHas);
+  check('the same spot stays in the middle when the window gets its size after the start, and a board moved by hand is left alone', closeTo(lastLook.grown, [5000, -3000, 1.7]) && lastLook.small[0] === 700 && lastLook.byHand === 1, lookHas);
+  check('every board keeps its own place and zoom, opened in turn', lastLook.own && lastLook.own.every((v, i) => closeTo(v, i % 2 ? [900, 100, 0.25] : [-40, 70, 2.5])), lookHas);
+  check('a board written since on another computer opens where it was left there', closeTo(lastLook.other, [250, 150, 2]), lookHas);
+  check('a board on paper opens on the same page, place and zoom', lastLook.paper && lastLook.paper[0] === 2 && lastLook.paperStart[1] === 2 && lastLook.paperPicked[1] === 2
+    && closeTo(lastLook.paperStart[0], lastLook.paper.slice(1)) && closeTo(lastLook.paperPicked[0], lastLook.paper.slice(1)), lookHas);
+  check('a laptop\'s view shows the same part of the board on a phone', lastLook.phone && lastLook.phone[0] === 100 && lastLook.phone[1] === 50 && lastLook.phone[2] >= 1490, lookHas);
 
   const smooth = await js(`
     const { centrelinePath } = await import('app://board/js/core/ink.js');
@@ -18080,7 +18135,10 @@ module.exports.run = async (win, app) => {
     r.followAgain = { zoom: +cam.zoom.toFixed(2), follow: cam.follow };
     // a board that fits comfortably starts as the whole board
     R.closeReplay(a);
-    r.untouched = JSON.stringify(a.store.toJSON()) === json;
+    // a save in between notes the window's size beside the camera: the look is the same look, and everything else is compared as it is
+    { const was = JSON.parse(json), is = JSON.parse(JSON.stringify(a.store.toJSON())), spot = (c) => JSON.stringify([c.x, c.y, c.z]);
+      r.changed = [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((k) => (k === 'camera' ? spot(was[k]) !== spot(is[k]) : JSON.stringify(was[k]) !== JSON.stringify(is[k])));
+      r.cameras = [was.camera, is.camera]; r.untouched = r.changed.length === 0; }
     a.newBoard(true);
     a.store.addMany(objs.slice(0, 3).map((o) => ({ ...o })), 'x');
     const small = a.command('board.replay');
@@ -18109,7 +18167,7 @@ module.exports.run = async (win, app) => {
     rz.glideSharp ? `${rz.glideSharp.sharp} of ${rz.glideSharp.frames} frames sharp during the glide (all but the first couple); sharp canvas made ${rz.glideSharp.rebuilt} time(s) for it (at most once)` : 'not measured');
   check('Whole board goes back out, Follow pen goes back in close, and the board itself is never touched',
     rz.whole.zoom === 1 && rz.whole.mini === 'none' && rz.followAgain.zoom > 1 && rz.followAgain.follow === true && rz.untouched === true && rz.smallStarts === 1,
-    `whole board ${JSON.stringify(rz.whole)}; follow again ${JSON.stringify(rz.followAgain)}; board unchanged ${rz.untouched}; a small board starts at zoom ${rz.smallStarts} (wanted 1)`);
+    `whole board ${JSON.stringify(rz.whole)}; follow again ${JSON.stringify(rz.followAgain)}; board unchanged ${rz.untouched} (different: ${rz.changed.join(', ') || 'nothing'}; camera ${JSON.stringify(rz.cameras)}); a small board starts at zoom ${rz.smallStarts} (wanted 1)`);
 
   /* ---- a 20,000-stroke board replays smoothly on a slow machine ---- */
   let big = null;
